@@ -69,6 +69,8 @@ chat:
     analyze: Evaluate this posting
     importCv: Import my CV
     baseCvApproved: I approved my base CV
+    reviewCv: Review my CV
+    cvReviewDone: I went through the review
 tools:
   pending: Pending
   running: Running
@@ -79,6 +81,7 @@ tools:
   showAnalysis: Job analysis
   requestFile: File request
   showBaseCv: Base CV
+  showCvReview: CV review
 permissions:
   asked: 'The agent asks to use "$1" on:'
   allowOnce: Allow once
@@ -151,3 +154,25 @@ cv:
     tooLarge: This file is over 10 MB.
     noText: This file has no text, as with a scanned PDF. Paste your CV in the chat instead.
     unreadable: This file could not be read. It may be damaged or protected.
+review:
+  start: Review your CV
+  label: CV review
+  title: Review of your CV
+  questions: 'Once you finish, the agent will ask you:'
+  position: Change $1 of $2
+  accept: Accept
+  reject: Reject
+  previous: Previous change
+  decided: 'Accepted: $1 · rejected: $2'
+  apply: Apply the accepted changes ($1)
+  finish: Finish the review
+  finished: Review finished.
+  categories:
+    structure: Structure
+    clarity: Clarity
+    actionVerbs: Action verbs
+    results: Results
+    dates: Dates
+    length: Length
+    ats: Applicant tracking
+    spelling: Spelling

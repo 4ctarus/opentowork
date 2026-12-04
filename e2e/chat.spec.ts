@@ -4,7 +4,7 @@ import path from 'node:path'
 
 import type { Page } from '@playwright/test'
 
-import { type FakeOpencode, startFakeOpencode } from './fake-opencode'
+import { type FakeOpencode, REVIEW, startFakeOpencode } from './fake-opencode'
 import { expect, test } from './fixtures'
 import { startJobBoard } from './job-board'
 import { pdfWithLines } from './pdf'
@@ -163,7 +163,9 @@ test.describe('analyzing the posting in the active tab, with a stand-in opencode
       await expect(card).toHaveCount(0)
 
       // Another tab shows the general chat; the posting's tab brings its conversation back, after a reload too.
+      // The panel reads the tab once activated: it must see the other tab before the posting's comes back.
       await page.bringToFront()
+      await expect(bar.getByText('Not a web page')).toBeVisible()
       await posting.bringToFront()
       await expect(card.getByTestId('match-score')).toHaveText('67%')
       await page.reload()
@@ -291,6 +293,43 @@ test.describe('the base CV, with a stand-in opencode', () => {
     expect(history.map(([, content]) => content)).toEqual(['# Old CV\n'])
   })
 
+  test('reviews the base CV and applies the changes the user accepted', async ({ page }) => {
+    opencode.files.set(`${WORKSPACE}/profiles/main/base-cv.md`, BASE_CV)
+    await page.reload()
+    // The empty chat offers the review, as the header does.
+    await page.getByRole('button', { name: 'Review your CV' }).last().click()
+    await expect(page.getByText('Review my CV')).toBeVisible()
+
+    const review = page.getByRole('region', { name: 'CV review' })
+    await expect(review.getByText(REVIEW.summary)).toBeVisible()
+    await expect(review.getByText('How many tests did you automate?')).toBeVisible()
+    await expect(review.getByText('Change 1 of 2')).toBeVisible()
+    await expect(review.getByText('Clarity')).toBeVisible()
+    await expect(review.getByTestId('review-diff').locator('ins')).toHaveText('test ')
+    await expect(review.getByText('Say what the suites test.')).toBeVisible()
+
+    // Going back changes a decision.
+    await review.getByRole('button', { name: 'Reject', exact: true }).click()
+    await expect(review.getByText('Change 2 of 2')).toBeVisible()
+    await review.getByRole('button', { name: 'Previous change' }).click()
+    await review.getByRole('button', { name: 'Accept', exact: true }).click()
+    await review.getByRole('button', { name: 'Reject', exact: true }).click()
+    await expect(review.getByText('Accepted: 1 · rejected: 1')).toBeVisible()
+    await review.getByRole('button', { name: 'Apply the accepted changes (1)' }).click()
+
+    await expect(page.getByText('I went through the review')).toBeVisible()
+    await expect(page.getByText('Done: accepted 1; rejected 2.')).toBeVisible()
+    await expect(review.getByText('Review finished.')).toBeVisible()
+    await expect(review.getByRole('button', { name: 'Accept', exact: true })).toHaveCount(0)
+    expect(opencode.files.get(`${WORKSPACE}/profiles/main/base-cv.md`)).toBe(
+      BASE_CV.replace('Cypress suites', 'Cypress test suites'),
+    )
+    const history = [...opencode.files].filter(([path]) =>
+      /\/profiles\/main\/history\/base-cv\.[^/]+\.md$/.test(path),
+    )
+    expect(history.map(([, content]) => content)).toEqual([BASE_CV])
+  })
+
   test('explains a file it cannot read', async ({ page }) => {
     // The empty chat offers to import the CV, as the header does.
     const chooser = page.waitForEvent('filechooser')
@@ -410,6 +449,45 @@ test.describe('chat with the real opencode', () => {
     } finally {
       await deleteSessions(page)
       await board.close()
+      rmSync(workspace, { recursive: true, force: true })
+    }
+  })
+
+  test('reviews the base CV and applies the changes the user accepted', async ({
+    page,
+    panelUrl,
+  }) => {
+    test.setTimeout(480_000)
+    const workspace = mkdtempSync(path.join(tmpdir(), 'opentowork-e2e-'))
+    const baseCvPath = path.join(workspace, 'profiles/main/base-cv.md')
+    try {
+      mkdirSync(path.dirname(baseCvPath), { recursive: true })
+      writeFileSync(baseCvPath, BASE_CV)
+      await openWorkspace(page, panelUrl, workspace)
+      await page.getByRole('button', { name: 'Review your CV' }).last().click()
+
+      const review = page.getByRole('region', { name: 'CV review' })
+      await expect(review).toBeVisible({ timeout: 240_000 })
+      await expect(page.getByText('Working…')).toHaveCount(0, { timeout: 120_000 })
+      // The agent may not change the base CV itself: only the panel does, once the user accepts.
+      expect(readFileSync(baseCvPath, 'utf8')).toBe(BASE_CV)
+
+      const accept = review.getByRole('button', { name: 'Accept', exact: true })
+      while (await accept.isVisible()) await accept.click()
+      await review
+        .getByRole('button', { name: /^(Apply the accepted changes|Finish the review)/ })
+        .click()
+      await expect(page.getByText('I went through the review')).toBeVisible()
+      await expect(review.getByText('Review finished.')).toBeVisible()
+      await expect(page.getByText('Working…')).toHaveCount(0, { timeout: 240_000 })
+
+      const history = path.join(workspace, 'profiles/main/history')
+      const changed = readFileSync(baseCvPath, 'utf8') !== BASE_CV
+      expect(changed).toBe(true)
+      const [kept] = readdirSync(history)
+      expect(readFileSync(path.join(history, kept!), 'utf8')).toBe(BASE_CV)
+    } finally {
+      await deleteSessions(page)
       rmSync(workspace, { recursive: true, force: true })
     }
   })

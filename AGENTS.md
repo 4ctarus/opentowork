@@ -30,7 +30,8 @@ tests on the built extension.
   `analysis.json`.
 - `src/lib/workspace/`: the files the panel writes into the workspace folder, and how it checks opencode loaded them.
 - `src/lib/display-tools/`: the display tools' schemas, shared by the plugin and the panel, and the match score.
-- `src/lib/cv/`: the text of a CV file (pdf.js, mammoth), extracted in the panel.
+- `src/lib/cv/`: the text of a CV file (pdf.js, mammoth), extracted in the panel, and applying a review's changes to
+  the base CV.
 - `src/opencode-plugin/`: the opencode plugin that gives the agent the display tools. `build/opencode-plugin.ts`
   bundles it into one file, which the panel imports as `virtual:opencode-plugin`.
 - `src/lib/storage.ts`: what the extension keeps in `chrome.storage.local`.

@@ -69,6 +69,8 @@ chat:
     analyze: Évaluer cette offre
     importCv: Importer mon CV
     baseCvApproved: J'ai validé mon CV de base
+    reviewCv: Revoir mon CV
+    cvReviewDone: J'ai parcouru la revue
 tools:
   pending: En attente
   running: En cours
@@ -79,6 +81,7 @@ tools:
   showAnalysis: Analyse de l'offre
   requestFile: Demande de fichier
   showBaseCv: CV de base
+  showCvReview: Revue du CV
 permissions:
   asked: "L'agent demande à utiliser « $1 » sur :"
   allowOnce: Autoriser une fois
@@ -151,3 +154,25 @@ cv:
     tooLarge: Ce fichier dépasse 10 Mo.
     noText: Ce fichier ne contient pas de texte, comme un PDF scanné. Collez plutôt votre CV dans la conversation.
     unreadable: Impossible de lire ce fichier. Il est peut-être abîmé ou protégé.
+review:
+  start: Faire revoir votre CV
+  label: Revue du CV
+  title: Revue de votre CV
+  questions: "Une fois la revue terminée, l'agent vous demandera :"
+  position: Modification $1 sur $2
+  accept: Accepter
+  reject: Refuser
+  previous: Modification précédente
+  decided: 'Acceptées : $1 · refusées : $2'
+  apply: Appliquer les modifications acceptées ($1)
+  finish: Terminer la revue
+  finished: Revue terminée.
+  categories:
+    structure: Structure
+    clarity: Clarté
+    actionVerbs: Verbes d'action
+    results: Résultats
+    dates: Dates
+    length: Longueur
+    ats: Logiciels de recrutement
+    spelling: Orthographe

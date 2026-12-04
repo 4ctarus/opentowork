@@ -1,5 +1,6 @@
 import { showAnalysisInput, computeMatchScore } from './analysis'
 import { requestFileInput, showBaseCvInput } from './cv'
+import { showCvReviewInput } from './review'
 
 /** opencode prefixes a plugin's tools with its namespace: `show_analysis` reaches the model as `opentowork_show_analysis`. */
 export const DISPLAY_TOOL_NAMESPACE = 'opentowork'
@@ -33,6 +34,13 @@ export const displayTools = {
     input: showBaseCvInput,
     result: () =>
       'The panel shows the CV to the user, who approves it there or asks for changes. Do not repeat the CV. End your answer now: the panel tells you when the user approves it.',
+  },
+  show_cv_review: {
+    description:
+      'Shows your review of the user’s base CV in the opentowork panel: your assessment, the changes you propose and your questions. The user accepts or rejects each change there, and the panel applies the accepted ones to profiles/main/base-cv.md.',
+    input: showCvReviewInput,
+    result: () =>
+      'The panel shows the review to the user, who goes through the changes there. Do not repeat them. End your answer now: the panel tells you which changes the user accepted.',
   },
 } as const
 

@@ -1,5 +1,11 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { ArrowLeftIcon, FileUpIcon, FileUserIcon, SquarePenIcon } from 'lucide-react'
+import {
+  ArrowLeftIcon,
+  FileUpIcon,
+  FileUserIcon,
+  SearchCheckIcon,
+  SquarePenIcon,
+} from 'lucide-react'
 import { useEffect, useReducer, useState } from 'react'
 
 import { i18n } from '#i18n'
@@ -20,8 +26,10 @@ import {
 import { chatsReducer } from '@/lib/chat/chats'
 import { CHAT_EVENT_TYPES, emptyChat } from '@/lib/chat/state'
 import { CvFileError, extractCvText } from '@/lib/cv/extract'
+import { applyChanges, reviewOutcome } from '@/lib/cv/review'
 import { findDisplayTool } from '@/lib/display-tools'
 import { showAnalysisInput } from '@/lib/display-tools/analysis'
+import type { CvChange, ReviewDecision } from '@/lib/display-tools/review'
 import type { Connection, ModelRef, OpencodeClient } from '@/lib/opencode/client'
 import { createSession, loadChat, runCommand } from '@/lib/opencode/sessions'
 import { useOpencodeEvents } from '@/lib/opencode/use-events'
@@ -211,13 +219,54 @@ export function JobSearch({
       await runCommand(client, target, 'base-cv-approved', '')
     },
   })
-  const cvError = importCv.error ?? approveCv.error
+
+  // Has the agent review the base CV, in the general chat.
+  const reviewCv = useMutation({
+    mutationFn: async () => {
+      const id = await generalChat()
+      setView({ kind: 'general' })
+      await runCommand(client, id, 'review-cv', '')
+    },
+  })
+
+  // Applies the changes the user accepted, keeps the CV they replace, and tells the agent what the user decided.
+  const applyReview = useMutation({
+    mutationFn: async ({
+      changes,
+      decisions,
+      sessionID: target,
+    }: {
+      changes: CvChange[]
+      decisions: (ReviewDecision | undefined)[]
+      sessionID: string
+    }) => {
+      const accepted = changes.filter((_, index) => decisions[index] === 'accepted')
+      let applied = accepted.map(() => false)
+      const current =
+        accepted.length > 0 ? await readWorkspaceFile(client, directory, BASE_CV) : null
+      if (current !== null) {
+        const result = applyChanges(current, accepted)
+        applied = result.applied
+        if (applied.some(Boolean)) {
+          await writeWorkspaceFile(client, directory, baseCvHistory(new Date()), current)
+          await writeWorkspaceFile(client, directory, BASE_CV, result.text)
+          queryClient.setQueryData(baseCvKey, result.text)
+        }
+      }
+      await runCommand(client, target, 'cv-review-done', reviewOutcome(decisions, applied))
+    },
+  })
+
+  const cvError = importCv.error ?? approveCv.error ?? reviewCv.error ?? applyReview.error
   const cv: CvActions = {
     baseCv: baseCv.isSuccess ? baseCv.data : undefined,
-    busy: importCv.isPending || approveCv.isPending,
+    busy: importCv.isPending || approveCv.isPending || reviewCv.isPending || applyReview.isPending,
     onImport: (file) => importCv.mutate({ file, sessionID }),
     onApprove: (markdown) => {
       if (sessionID) approveCv.mutate({ markdown, sessionID })
+    },
+    onApplyReview: async (changes, decisions) => {
+      if (sessionID) await applyReview.mutateAsync({ changes, decisions, sessionID })
     },
   }
 
@@ -293,10 +342,23 @@ export function JobSearch({
         ) : (
           <>
             <h2 className="font-medium">{i18n.t('chat.general')}</h2>
+            {baseCv.data && (
+              <Button
+                variant="ghost"
+                size="icon-sm"
+                className="ml-auto"
+                disabled={cv.busy}
+                aria-label={i18n.t('review.start')}
+                title={i18n.t('review.start')}
+                onClick={() => reviewCv.mutate()}
+              >
+                <SearchCheckIcon />
+              </Button>
+            )}
             <CvFileButton
               variant="ghost"
               size="icon-sm"
-              className="ml-auto"
+              className={baseCv.data ? undefined : 'ml-auto'}
               disabled={cv.busy}
               aria-label={baseCv.data ? i18n.t('cv.replace') : i18n.t('cv.import')}
               title={baseCv.data ? i18n.t('cv.replace') : i18n.t('cv.import')}
@@ -329,6 +391,8 @@ export function JobSearch({
             onRetry={() => {
               importCv.reset()
               approveCv.reset()
+              reviewCv.reset()
+              applyReview.reset()
             }}
           />
         ))}
@@ -337,8 +401,7 @@ export function JobSearch({
         key={view.kind === 'general' ? 'general' : view.key}
         cv={cv}
         emptyAction={
-          view.kind === 'general' &&
-          baseCv.data === null && (
+          view.kind !== 'general' ? null : baseCv.data === null ? (
             <CvFileButton
               size="sm"
               disabled={cv.busy}
@@ -347,6 +410,13 @@ export function JobSearch({
               <FileUpIcon />
               {i18n.t('cv.import')}
             </CvFileButton>
+          ) : (
+            baseCv.data && (
+              <Button size="sm" disabled={cv.busy} onClick={() => reviewCv.mutate()}>
+                <SearchCheckIcon />
+                {i18n.t('review.start')}
+              </Button>
+            )
           )
         }
         connection={connection}

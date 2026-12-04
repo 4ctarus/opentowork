@@ -49,6 +49,7 @@ describe('the opencode plugin', () => {
       'show_analysis',
       'request_file',
       'show_base_cv',
+      'show_cv_review',
     ])
     for (const tool of tools)
       expect(tool.options).toEqual({ codemode: false, namespace: 'opentowork' })

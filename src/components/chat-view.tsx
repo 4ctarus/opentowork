@@ -15,6 +15,7 @@ import { Tool, ToolContent, ToolHeader, ToolSection } from '@/components/ai-elem
 import { AnalysisCard } from '@/components/analysis-card'
 import { ConnectionError } from '@/components/connection-error'
 import { BaseCvCard, type CvActions, RequestFileCard } from '@/components/cv-cards'
+import { CvReviewCard } from '@/components/cv-review-card'
 import { Notice } from '@/components/notice'
 import { Button } from '@/components/ui/button'
 import { Textarea } from '@/components/ui/textarea'
@@ -24,6 +25,7 @@ import type { ChatMessage, ChatPart, ChatState } from '@/lib/chat/state'
 import { type DisplayToolName, findDisplayTool } from '@/lib/display-tools'
 import { showAnalysisInput } from '@/lib/display-tools/analysis'
 import { requestFileInput, showBaseCvInput } from '@/lib/display-tools/cv'
+import { showCvReviewInput } from '@/lib/display-tools/review'
 import type { Connection, OpencodeClient } from '@/lib/opencode/client'
 import { interruptSession, loadChat, replyPermission, sendPrompt } from '@/lib/opencode/sessions'
 import type { CommandName } from '@/lib/workspace/templates'
@@ -36,6 +38,10 @@ function commandLabel(name: CommandName): string {
       return i18n.t('chat.commands.importCv')
     case 'base-cv-approved':
       return i18n.t('chat.commands.baseCvApproved')
+    case 'review-cv':
+      return i18n.t('chat.commands.reviewCv')
+    case 'cv-review-done':
+      return i18n.t('chat.commands.cvReviewDone')
   }
 }
 
@@ -47,6 +53,8 @@ function displayToolLabel(name: DisplayToolName): string {
       return i18n.t('tools.requestFile')
     case 'show_base_cv':
       return i18n.t('tools.showBaseCv')
+    case 'show_cv_review':
+      return i18n.t('tools.showCvReview')
   }
 }
 
@@ -72,6 +80,9 @@ function ToolPart({
     } else if (display === 'show_base_cv') {
       const proposal = showBaseCvInput.safeParse(part.input)
       if (proposal.success) return <BaseCvCard proposal={proposal.data} cv={cv} />
+    } else if (display === 'show_cv_review') {
+      const review = showCvReviewInput.safeParse(part.input)
+      if (review.success) return <CvReviewCard review={review.data} answered={answered} cv={cv} />
     }
   }
   return (

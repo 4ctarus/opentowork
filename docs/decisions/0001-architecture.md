@@ -5,7 +5,7 @@
 > 2026-12-05 with reading postings and `/analyze`: how the panel gets access to a tab, and what it keeps about each
 > posting (see "Components", "Reading postings" and "Connecting the panel to opencode"). Updated again the same day
 > with the base CV and the files the agent may not change (see "The `opentowork` agent" and "Base CV, review and
-> tailored CV").
+> tailored CV"), then with the review of the base CV (same section; `review.md` is dropped).
 
 ## Context
 
@@ -150,7 +150,6 @@ launch.
       base-cv.md                     base CV, approved by the user
       base-cv.source.pdf             original file (PDF, DOCX, Markdown or text)
       base-cv.source.txt             its text, extracted by the extension
-      review.md                      latest review of the base CV
       criteria.md                    search criteria and deal-breakers (location, contract, salary, languages)
       history/                       previous versions of the base CV, dated
     answers.md                       standard answers: work permit, notice period, salary expectations, availability…
@@ -252,12 +251,14 @@ as completions in the chat (`GET /api/command`):
 | `/letter`    | Write the cover letter                          |
 | `/apply`     | Fill in the application with browse             |
 
-Free-form requests go through the same chat, with the same agent. The panel runs two more commands itself:
-`/import-cv`, after the user imported a CV file, and `/base-cv-approved`, after they approved the base CV.
+Free-form requests go through the same chat, with the same agent. The panel runs three more commands itself:
+`/import-cv`, after the user imported a CV file, `/base-cv-approved`, after they approved the base CV, and
+`/cv-review-done`, after they went through a review.
 
 opencode keeps the expanded template as the user's message. Each template starts with the line
 `/<command> <arguments>`, which tells the panel to show the command's name rather than its instructions.
-`/analyze` is the first; it takes the application's folder (`applications/<folder>`).
+`/analyze` is the first; it takes the application's folder (`applications/<folder>`). `/review-cv` takes no
+argument.
 
 ### Reading postings
 
@@ -298,15 +299,15 @@ schemas (Zod) fix the shape of the data. They are an opencode plugin that the pa
   the same input is in the tool's part of the message.
 - The tools work even while the panel is closed; their cards appear when it opens.
 
-| Tool                 | What it carries                                                                                                                                                                  | What the panel does                                                    |
-| -------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------- |
-| `show_analysis`      | For each criterion: category, status (met, partial, missing, unknown), evidence from the CV, quote from the posting. Plus strengths, gaps, questions to ask and a recommendation | Computes the score, shows the card, writes `analysis.json`             |
-| `show_cv`            | The path of `cv.md` and the list of changes: section, before, after, reason from the posting                                                                                     | Shows the CV and its differences from the base CV                      |
-| `show_letter`        | The path of `letter.md` and its language                                                                                                                                         | Shows the letter, copies it, exports it                                |
-| `show_cv_review`     | Proposed changes to the base CV, one at a time                                                                                                                                   | Has the user accept or reject each one, updates `base-cv.md`           |
-| `request_file`       | The file requested and why (the base CV, for example)                                                                                                                            | Shows a drop zone, extracts the text, saves the file, returns the text |
-| `show_base_cv`       | The base CV in Markdown, as the agent structured it from the imported file, and notes on what it could not read                                                                  | Shows it; when the user approves it, writes `base-cv.md`               |
-| `update_application` | The status and date of an application                                                                                                                                            | Updates `tracking.json`                                                |
+| Tool                 | What it carries                                                                                                                                                                  | What the panel does                                                               |
+| -------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------- |
+| `show_analysis`      | For each criterion: category, status (met, partial, missing, unknown), evidence from the CV, quote from the posting. Plus strengths, gaps, questions to ask and a recommendation | Computes the score, shows the card, writes `analysis.json`                        |
+| `show_cv`            | The path of `cv.md` and the list of changes: section, before, after, reason from the posting                                                                                     | Shows the CV and its differences from the base CV                                 |
+| `show_letter`        | The path of `letter.md` and its language                                                                                                                                         | Shows the letter, copies it, exports it                                           |
+| `show_cv_review`     | An assessment of the base CV, the proposed changes (category, section, the exact text replaced, the new text, the reason) and questions for the facts the CV lacks               | Has the user accept or reject each one, applies the accepted ones to `base-cv.md` |
+| `request_file`       | The file requested and why (the base CV, for example)                                                                                                                            | Shows a drop zone, extracts the text, saves the file, returns the text            |
+| `show_base_cv`       | The base CV in Markdown, as the agent structured it from the imported file, and notes on what it could not read                                                                  | Shows it; when the user approves it, writes `base-cv.md`                          |
+| `update_application` | The status and date of an application                                                                                                                                            | Updates `tracking.json`                                                           |
 
 `show_analysis` exists since the first prototype. In an application's conversation, the panel writes its validated
 input to the folder's `analysis.json`, with the score it computed (percentage, number of unknown criteria, names of
@@ -369,10 +370,20 @@ A blocked link or image leaves its text. The panel's content security policy blo
     `/base-cv-approved`: the agent carries on with what it was doing, the evaluation of a posting for example. To
     change something, the user tells the agent, which proposes it again.
   - Only the panel writes the base CV: the agent's rules deny it (see "The `opentowork` agent").
-- **The review** (`/review-cv`) covers structure, clarity, action verbs, quantified results, consistent dates, length,
-  readability by applicant tracking systems (ATS), and spelling.
-  - Proposals come one at a time; the user accepts or rejects each one.
-  - When a fact is missing (a figure, a date), the agent asks instead of inventing it.
+- **The review** (`/review-cv`), run from the general chat, covers structure, clarity, action verbs, the results the
+  CV states, consistent dates, length, readability by applicant tracking systems (ATS), and spelling.
+  - The agent calls `show_cv_review` once, with its assessment, the changes, most important first, and its questions.
+    Each change quotes the exact text of `base-cv.md` it replaces, gives the new text and says why.
+  - When a fact is missing (a figure, a date), the agent asks instead of inventing it: the questions come after the
+    review, and the user's answers lead to new changes, proposed the same way.
+  - The panel shows the changes one at a time, with the words removed and added. The user accepts or rejects each
+    one, and can go back.
+  - The panel applies the accepted changes itself, to the base CV as it is when the user applies them. Each replaces
+    the first occurrence of its text; spaces and line breaks may differ, as a model copying text may change them. A
+    change whose text is no longer there is not applied. When one was, the previous base CV goes to `history/`.
+  - It then runs `/cv-review-done` with the outcome, by change number (accepted, rejected, not found). The agent says
+    what changed and asks its questions.
+  - The review stays in the general conversation. No `review.md` is kept: `history/` records what changed.
 - **Nothing is invented**: the tailored CV only reorders, rewords, highlights or removes what is in the base CV. Each
   change is listed with its reason, and the panel shows the differences from the base CV. The letter follows the same
   rule.

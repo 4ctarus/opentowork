@@ -66,6 +66,28 @@ The user imported their CV, \`$ARGUMENTS\`. The panel extracted its text to \`pr
 The user approved the CV you proposed; the panel saved it to \`profiles/main/base-cv.md\`. If you asked for it while
 doing something else, such as evaluating a posting, carry on with that now. Otherwise, confirm in one short sentence.`,
   },
+  'review-cv': {
+    description: 'Review the base CV the way a recruiter would, and propose changes one by one',
+    template: `/review-cv
+
+Review the user's base CV, \`profiles/main/base-cv.md\`, the way an experienced recruiter would: structure, clarity,
+action verbs, results, consistent dates, length, readability by applicant tracking systems, spelling and grammar.
+
+1. Propose each change on its own: the exact text it replaces, the new text, and why. Keep the CV's language.
+2. Never add a fact: no figure, result, skill, date or responsibility that the CV does not state. When a change needs
+   one, ask the user for it instead, in the questions.
+3. Call \`opentowork_show_cv_review\` once with your assessment, the changes, most important first, and the questions.
+   The user accepts or rejects each change in the panel, which applies the accepted ones.`,
+  },
+  'cv-review-done': {
+    description: 'Sent by the panel when the user went through a review of their base CV',
+    template: `/cv-review-done $ARGUMENTS
+
+The user went through your review of their base CV. By their number in your review, the changes were: $ARGUMENTS.
+The panel applied the accepted ones to \`profiles/main/base-cv.md\`; those "not found" no longer matched the CV and
+were not applied. Say in one sentence what changed, then ask the review's questions the user has not answered yet.
+Once the user answers, propose the changes their answers allow with \`opentowork_show_cv_review\`.`,
+  },
 } as const
 
 export type CommandName = keyof typeof COMMANDS
@@ -85,8 +107,8 @@ from opencode.
 - Never invent anything about the user: no skill, experience, figure, date or diploma that is not in their CV or that
   they have not told you. When something is missing, ask.
 - Work only with the files of this folder.
-- Never write the base CV, \`job.json\` or \`analysis.json\`: the panel does. To change the base CV, propose it with
-  \`opentowork_show_base_cv\`.
+- Never write the base CV, \`job.json\` or \`analysis.json\`: the panel does. To change the base CV, propose the
+  changes with \`opentowork_show_cv_review\`, or a whole new version with \`opentowork_show_base_cv\`.
 - Answer in the user's language. Keep answers short: the panel is narrow.
 - To ask the user something, write the question in your answer.
 
@@ -110,6 +132,8 @@ The panel shows what these tools receive. Call them rather than writing the same
 
 - \`opentowork_request_file\`: asks the user for their CV. End your answer after calling it.
 - \`opentowork_show_base_cv\`: proposes the base CV for the user to approve. End your answer after calling it.
+- \`opentowork_show_cv_review\`: your review of the base CV, with the changes you propose. End your answer after
+  calling it.
 - \`opentowork_show_analysis\`: the evaluation of a job posting. List every requirement of the posting as a criterion,
   with its status and the evidence from the CV or criteria. The panel computes the match score: never give a score
   yourself.

@@ -99,6 +99,28 @@ export const ANALYSIS = {
   summary: 'A strong match on automation; German is the gap.',
 }
 
+/** The stand-in agent's review of a base CV: its changes quote the CV the tests save. */
+export const REVIEW = {
+  summary: 'A clear CV; the experience would read better with action verbs.',
+  changes: [
+    {
+      category: 'clarity',
+      section: 'Jane Doe',
+      before: 'Built and maintained Playwright and Cypress suites',
+      after: 'Built and maintained Playwright and Cypress test suites',
+      reason: 'Say what the suites test.',
+    },
+    {
+      category: 'structure',
+      section: 'Jane Doe',
+      before: '- Languages: English (fluent), French (native).',
+      after: '## Languages\n\nEnglish (fluent), French (native).',
+      reason: 'Languages deserve a section of their own.',
+    },
+  ],
+  questions: ['How many tests did you automate?'],
+}
+
 /** What the stand-in agent writes, and the display tool it calls after. */
 type Reply = { words: string[]; tool?: { name: string; input: unknown; output: string } }
 
@@ -345,6 +367,16 @@ export async function startFakeOpencode(): Promise<FakeOpencode> {
           output: 'The panel shows the CV to the user.',
         },
       }
+    if (name === 'review-cv')
+      return {
+        words: ['Here ', 'is ', 'my ', 'review.'],
+        tool: {
+          name: 'show_cv_review',
+          input: REVIEW,
+          output: 'The panel shows the review to the user.',
+        },
+      }
+    if (name === 'cv-review-done') return { words: ['Done: ', `${text}. `, ...REVIEW.questions] }
     // base-cv-approved: carry on with the evaluation that asked for the CV, if any.
     const analyze = session.history
       .map((item) => (item.type === 'user' ? /^\/analyze (\S+)/.exec(String(item.text)) : null))

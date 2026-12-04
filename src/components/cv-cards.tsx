@@ -9,6 +9,7 @@ import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardFooter, CardHeader, CardTitle } from '@/components/ui/card'
 import { CV_FILE_ACCEPT } from '@/lib/cv/extract'
 import type { BaseCvProposal, FileRequest } from '@/lib/display-tools/cv'
+import type { CvChange, ReviewDecision } from '@/lib/display-tools/review'
 import { cn } from '@/lib/utils'
 
 /** What the CV cards need from the panel: the approved base CV, and how to import a file or approve a proposal. */
@@ -18,6 +19,8 @@ export interface CvActions {
   busy: boolean
   onImport: (file: File) => void
   onApprove: (markdown: string) => void
+  /** Applies the accepted changes of a review, then tells the agent what the user decided. */
+  onApplyReview: (changes: CvChange[], decisions: (ReviewDecision | undefined)[]) => Promise<void>
 }
 
 /** A button that opens the file picker for a CV. */
