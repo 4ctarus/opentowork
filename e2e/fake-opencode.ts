@@ -4,6 +4,10 @@ import type { AddressInfo } from 'node:net'
 
 export type FakeOpencode = {
   url: string
+  /** The files the panel wrote, by absolute path. */
+  files: Map<string, string>
+  /** Whether opencode loads the workspace's files when they are written: false keeps the agent missing. */
+  setLoadsWorkspace: (loads: boolean) => void
   /** A fresh one-time pairing link, as `opencode pair` prints it. */
   pairingLink: () => string
   /** Every request the service received, with its Origin header. */
@@ -46,6 +50,79 @@ const MODELS = [
 
 const location = { directory: '/home/someone' }
 
+/**
+ * The analysis the stand-in agent shows. The panel computes 67% from it: required skills 0.75 × 45, languages 0 × 10,
+ * conditions 1 × 10, over 65 points. Missing German is a deal-breaker.
+ */
+export const ANALYSIS = {
+  job: { title: 'Senior QA Automation Engineer', company: 'Acme' },
+  criteria: [
+    {
+      category: 'required_skills',
+      requirement: 'Playwright',
+      status: 'met',
+      evidence: 'Built Playwright suites at two SaaS companies',
+      quote: 'Required: Playwright',
+      dealBreaker: false,
+    },
+    {
+      category: 'required_skills',
+      requirement: 'k6 load testing',
+      status: 'partial',
+      evidence: 'Some JMeter',
+      quote: 'Required: k6',
+      dealBreaker: false,
+    },
+    {
+      category: 'languages',
+      requirement: 'German',
+      status: 'missing',
+      evidence: '',
+      quote: 'Fluent German',
+      dealBreaker: true,
+    },
+    {
+      category: 'conditions',
+      requirement: 'Remote within the EU',
+      status: 'met',
+      evidence: 'Based in Lyon',
+      quote: 'Remote within the EU',
+      dealBreaker: false,
+    },
+  ],
+  strengths: ['Six years of test automation'],
+  gaps: ['German'],
+  questions: ['Is German needed from day one?'],
+  recommendation: 'apply_with_caveats',
+  summary: 'A strong match on automation; German is the gap.',
+}
+
+type Session = {
+  id: string
+  directory: string
+  history: Record<string, unknown>[]
+  busy?: number
+  idle?: number
+  outcome?: string
+  /** Ends the running turn early. */
+  interrupt?: () => void
+  /** The pending permission request, and how to answer it. */
+  pending?: { id: string; action: string; resources: string[]; reply: (decision: string) => void }
+}
+
+let counter = 0
+const nextId = (prefix: string) => `${prefix}_${(++counter).toString().padStart(6, '0')}`
+const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
+
+function readBody(request: IncomingMessage): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const chunks: Buffer[] = []
+    request.on('data', (chunk: Buffer) => chunks.push(chunk))
+    request.on('end', () => resolve(Buffer.concat(chunks).toString()))
+    request.on('error', reject)
+  })
+}
+
 function json(response: ServerResponse, status: number, body: unknown) {
   response.writeHead(status, { 'content-type': 'application/json' })
   response.end(JSON.stringify(body))
@@ -60,6 +137,157 @@ export async function startFakeOpencode(): Promise<FakeOpencode> {
   const codes = new Set<string>()
   const tokens = new Set<string>()
   const requests: FakeOpencode['requests'] = []
+  const files = new Map<string, string>()
+  const sessions = new Map<string, Session>()
+  const streams = new Set<{ response: ServerResponse; types: string[] }>()
+  let loadsWorkspace = true
+
+  function emit(type: string, data: Record<string, unknown>, directory?: string) {
+    const event = {
+      id: nextId('evt'),
+      created: Date.now(),
+      type,
+      ...(directory ? { location: { directory } } : {}),
+      data,
+    }
+    for (const stream of streams) {
+      if (stream.types.length === 0 || stream.types.includes(type))
+        stream.response.write(`data: ${JSON.stringify(event)}\n\n`)
+    }
+  }
+
+  function sessionInfo(session: Session) {
+    return {
+      id: session.id,
+      projectID: 'prj_1',
+      agent: 'opentowork',
+      cost: 0,
+      tokens: { input: 0, output: 0, reasoning: 0, cache: { read: 0, write: 0 } },
+      time: { created: 1, updated: 1, busy: session.busy, idle: session.idle },
+      outcome: session.outcome,
+      title: 'opentowork',
+      location: { directory: session.directory },
+    }
+  }
+
+  /**
+   * The stand-in agent. It reasons, writes, then calls the display tool, as opencode streams it. A prompt containing
+   * "slowly" keeps writing until it is interrupted; one containing "permission" first asks to fetch a page.
+   */
+  async function runTurn(session: Session, text: string) {
+    const sessionID = session.id
+    const at = session.directory
+    const userID = nextId('msg')
+    session.history.push({ id: userID, time: { created: Date.now() }, type: 'user', text })
+    emit(
+      'session.inbox.enqueued',
+      { inboxID: userID, sessionID, item: { type: 'user', payload: { text }, delivery: 'steer' } },
+      at,
+    )
+    session.busy = Date.now()
+    emit('session.execution.started', { sessionID })
+
+    let interrupted = false
+    session.interrupt = () => {
+      interrupted = true
+    }
+    const message = nextId('msg')
+    const content: Record<string, unknown>[] = []
+    const ids = { sessionID, assistantMessageID: message }
+    emit(
+      'session.step.started',
+      { ...ids, agent: 'opentowork', model: { id: 'claude-sonnet-5-5', providerID: 'anthropic' } },
+      at,
+    )
+    emit('session.reasoning.started', { ...ids, ordinal: 0 }, at)
+    emit(
+      'session.reasoning.delta',
+      { ...ids, ordinal: 0, delta: 'The user wants an evaluation.' },
+      at,
+    )
+    emit(
+      'session.reasoning.ended',
+      { ...ids, ordinal: 0, text: 'The user wants an evaluation.' },
+      at,
+    )
+    content.push({ type: 'reasoning', text: 'The user wants an evaluation.' })
+
+    if (text.includes('permission')) {
+      const request = { id: 'per_1', action: 'webfetch', resources: ['https://jobs.example/1'] }
+      emit('permission.asked', { ...request, sessionID }, at)
+      const decision = await new Promise<string>((resolve) => {
+        session.pending = { ...request, reply: resolve }
+      })
+      session.pending = undefined
+      emit('permission.replied', { sessionID, requestID: request.id, reply: decision }, at)
+    }
+
+    emit('session.text.started', { ...ids, ordinal: 0 }, at)
+    let written = ''
+    const words = text.includes('slowly')
+      ? Array.from({ length: 600 }, () => 'and ')
+      : ['Here ', 'is ', 'my ', 'evaluation.']
+    for (const word of words) {
+      if (interrupted) break
+      written += word
+      emit('session.text.delta', { ...ids, ordinal: 0, delta: word }, at)
+      await sleep(text.includes('slowly') ? 50 : 30)
+    }
+    emit('session.text.ended', { ...ids, ordinal: 0, text: written }, at)
+    content.push({ type: 'text', text: written })
+
+    if (!interrupted && !text.includes('slowly')) {
+      const call = { ...ids, id: 'call_analysis' }
+      emit('session.tool.input.started', { ...call, name: 'opentowork_show_analysis' }, at)
+      emit('session.tool.called', { ...call, input: ANALYSIS, executed: false }, at)
+      const output = 'The panel shows the analysis with a match score of 67%.'
+      emit(
+        'session.tool.success',
+        { ...call, content: [{ type: 'text', text: output }], executed: false },
+        at,
+      )
+      content.push({
+        type: 'tool',
+        id: 'call_analysis',
+        name: 'opentowork_show_analysis',
+        state: { status: 'completed', input: ANALYSIS, content: [{ type: 'text', text: output }] },
+      })
+    }
+    session.history.push({
+      id: message,
+      time: { created: Date.now() },
+      type: 'assistant',
+      agent: 'opentowork',
+      content,
+      cost: 0,
+      tokens: { input: 1200, output: 340, reasoning: 0, cache: { read: 0, write: 0 } },
+    })
+    emit('session.usage.updated', {
+      sessionID,
+      cost: 0.0123,
+      tokens: { input: 1200, output: 340, reasoning: 0, cache: { read: 0, write: 0 } },
+    })
+    session.idle = Date.now() + 1
+    session.outcome = interrupted ? 'interrupted' : 'succeeded'
+    session.history.push({
+      id: nextId('msg'),
+      time: { created: Date.now() },
+      type: 'idle',
+      outcome: session.outcome,
+    })
+    emit(interrupted ? 'session.execution.interrupted' : 'session.execution.succeeded', {
+      sessionID,
+    })
+    session.interrupt = undefined
+  }
+
+  function agentFor(directory: string) {
+    const config = loadsWorkspace ? files.get(`${directory}/opencode.jsonc`) : undefined
+    const description = /"description": "([^"]+)"/.exec(config ?? '')?.[1]
+    return description
+      ? [{ id: 'opentowork', name: 'opentowork', mode: 'primary', description }]
+      : []
+  }
 
   function authorized(request: IncomingMessage): boolean {
     const header = request.headers.authorization ?? ''
@@ -98,16 +326,122 @@ export async function startFakeOpencode(): Promise<FakeOpencode> {
       json(response, 401, { _tag: 'UnauthorizedError', message: 'Unauthorized' })
       return
     }
+    void route(request, response, path).catch((error: unknown) => {
+      json(response, 500, { _tag: 'InternalError', message: String(error) })
+    })
+  })
+
+  async function route(request: IncomingMessage, response: ServerResponse, path: string) {
+    const url = new URL(request.url ?? '/', 'http://localhost')
+    const directory = url.searchParams.get('location[directory]') ?? location.directory
+    const sessionRoute = /^\/api\/session\/([^/]+)(\/.*)?$/.exec(path)
+    const session = sessionRoute?.[1] ? sessions.get(sessionRoute[1]) : undefined
+
     if (path === '/api/info') {
       json(response, 200, { version: '2.3.2', pid: 1, urls: [], paths: { tmp: '/tmp' } })
     } else if (path === '/api/model') {
       json(response, 200, { location, data: MODELS })
     } else if (path === '/api/model/default') {
       json(response, 200, { location, data: MODELS[0] })
+    } else if (path === '/api/location') {
+      json(response, 200, {
+        ...location,
+        project: { id: 'prj_1', ...location, canonical: location.directory },
+      })
+    } else if (path === '/api/experimental/fs/write' && request.method === 'POST') {
+      const target = url.searchParams.get('path') ?? ''
+      files.set(target, await readBody(request))
+      json(response, 200, { location, data: { path: target } })
+    } else if (path === '/api/agent') {
+      json(response, 200, { location: { directory }, data: agentFor(directory) })
+    } else if (path === '/api/plugin') {
+      const loaded = loadsWorkspace && files.has(`${directory}/.opencode/plugins/opentowork.js`)
+      json(response, 200, {
+        location: { directory },
+        data: loaded
+          ? [
+              {
+                id: 'opentowork',
+                source: { type: 'local' },
+                features: { server: true },
+                state: { status: 'active' },
+              },
+            ]
+          : [],
+      })
+    } else if (path === '/api/event') {
+      response.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-cache' })
+      response.write(
+        `data: ${JSON.stringify({ id: nextId('evt'), type: 'server.connected', data: {} })}\n\n`,
+      )
+      const stream = { response, types: url.searchParams.getAll('types') }
+      streams.add(stream)
+      response.on('close', () => streams.delete(stream))
+    } else if (path === '/api/session' && request.method === 'POST') {
+      const body = JSON.parse(await readBody(request)) as {
+        location: { directory: string }
+        agent: string
+      }
+      if (agentFor(body.location.directory).length === 0) {
+        json(response, 404, {
+          _tag: 'AgentNotFoundError',
+          agentID: body.agent,
+          message: 'Agent not found',
+        })
+        return
+      }
+      const created: Session = {
+        id: nextId('ses'),
+        directory: body.location.directory,
+        history: [],
+      }
+      sessions.set(created.id, created)
+      json(response, 200, { data: sessionInfo(created) })
+    } else if (sessionRoute && !session) {
+      json(response, 404, {
+        _tag: 'SessionNotFoundError',
+        sessionID: sessionRoute[1],
+        message: 'Session not found',
+      })
+    } else if (session && sessionRoute?.[2] === undefined && request.method === 'GET') {
+      json(response, 200, { data: sessionInfo(session) })
+    } else if (session && sessionRoute?.[2] === undefined && request.method === 'DELETE') {
+      sessions.delete(session.id)
+      json(response, 200, { data: true })
+    } else if (session && sessionRoute?.[2] === '/message') {
+      json(response, 200, { data: session.history.toReversed(), cursor: {} })
+    } else if (session && sessionRoute?.[2] === '/permission' && request.method === 'GET') {
+      const { pending } = session
+      json(response, 200, {
+        data: pending
+          ? [
+              {
+                id: pending.id,
+                sessionID: session.id,
+                action: pending.action,
+                resources: pending.resources,
+              },
+            ]
+          : [],
+      })
+    } else if (session && sessionRoute?.[2] === '/prompt' && request.method === 'POST') {
+      const { text } = JSON.parse(await readBody(request)) as { text: string }
+      json(response, 200, {
+        data: { id: nextId('msg'), sessionID: session.id, type: 'user', payload: { text } },
+      })
+      void runTurn(session, text)
+    } else if (session && sessionRoute?.[2] === '/interrupt' && request.method === 'POST') {
+      session.interrupt?.()
+      json(response, 200, { interrupted: true })
+    } else if (session && /^\/permission\/[^/]+\/reply$/.test(sessionRoute?.[2] ?? '')) {
+      const { decision } = JSON.parse(await readBody(request)) as { decision: string }
+      session.pending?.reply(decision)
+      response.writeHead(204)
+      response.end()
     } else {
       json(response, 404, { _tag: 'NotFound', message: path })
     }
-  })
+  }
 
   await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
   const url = `http://127.0.0.1:${(server.address() as AddressInfo).port}`
@@ -120,10 +454,17 @@ export async function startFakeOpencode(): Promise<FakeOpencode> {
       codes.add(code)
       return `${url}/auth/connect/${code}`
     },
+    files,
+    setLoadsWorkspace: (loads) => {
+      loadsWorkspace = loads
+    },
     revokeTokens: () => tokens.clear(),
-    close: () =>
-      new Promise((resolve, reject) =>
+    close: () => {
+      for (const stream of streams) stream.response.end()
+      server.closeAllConnections()
+      return new Promise((resolve, reject) =>
         server.close((error) => (error ? reject(error) : resolve())),
-      ),
+      )
+    },
   }
 }

@@ -43,8 +43,7 @@ export class OpencodeError extends Error {
 
 type FetchResult<T> = { data?: T; error?: unknown; response: Response }
 
-/** Runs an openapi-fetch request and turns its failures into an `OpencodeError`. */
-async function call<T>(request: () => Promise<FetchResult<T>>): Promise<T> {
+async function run<T>(request: () => Promise<FetchResult<T>>): Promise<FetchResult<T>> {
   let result: FetchResult<T>
   try {
     result = await request()
@@ -52,9 +51,21 @@ async function call<T>(request: () => Promise<FetchResult<T>>): Promise<T> {
     throw new OpencodeError('unreachable', { cause: error })
   }
   if (result.response.status === 401) throw new OpencodeError('unauthorized')
+  return result
+}
+
+/** Runs an openapi-fetch request and turns its failures into an `OpencodeError`. */
+export async function call<T>(request: () => Promise<FetchResult<T>>): Promise<T> {
+  const result = await run(request)
   if (result.data === undefined)
     throw new OpencodeError('unexpected-response', { cause: result.error })
   return result.data
+}
+
+/** Like `call`, for a request whose success has no body. */
+export async function send(request: () => Promise<FetchResult<unknown>>): Promise<void> {
+  const result = await run(request)
+  if (!result.response.ok) throw new OpencodeError('unexpected-response', { cause: result.error })
 }
 
 export function getServerInfo(client: OpencodeClient): Promise<ServerInfo> {

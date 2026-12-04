@@ -15,7 +15,7 @@ pairing:
     unreachable: "Nothing answers at $1. Start opencode's service, then try again:"
     unexpectedResponse: opencode gave an unexpected answer. Check that it is up to date.
 connected:
-  title: Connected to opencode
+  badge: Connected
   server: Server
   version: Version
   checking: Checking the connection…
@@ -33,3 +33,80 @@ models:
   default: opencode's default ($1)
   defaultUnavailable: opencode's default
   none: 'No model that can call tools is available. Connect a provider in opencode, then retry:'
+settings:
+  title: Settings
+  workspace: Workspace
+  changeWorkspace: Change folder
+workspace:
+  title: Choose the workspace folder
+  intro: opentowork keeps your CV, the postings you analyze and your applications as files in one folder, on the computer opencode runs on.
+  label: Workspace folder
+  hint: An absolute path. opentowork creates the folder if it does not exist.
+  privacy: Everything stays on this computer, except what the agent sends to the model provider you chose in opencode.
+  create: Use this folder
+  preparing: Preparing the workspace…
+  errors:
+    agentNotLoaded: opencode did not load the opentowork agent from $1. Check that opencode can read this folder, then retry.
+    pluginFailed: 'opencode could not start the opentowork display tools: $1'
+chat:
+  emptyTitle: Ask anything about your job search
+  emptyDescription: Paste a job posting to evaluate it, or ask for help with your CV.
+  message: Message
+  placeholder: Message the agent…
+  send: Send
+  stop: Stop
+  newChat: New chat
+  working: Working…
+  thinking: Thinking…
+  reasoning: Reasoning
+  stopped: Stopped.
+  failed: 'The agent stopped on an error: $1'
+  scrollToBottom: Scroll to the latest message
+  usage: $1 tokens
+  usageWithCost: $1 tokens · $2
+tools:
+  pending: Pending
+  running: Running
+  completed: Done
+  error: Error
+  input: Input
+  output: Result
+  showAnalysis: Job analysis
+permissions:
+  asked: 'The agent asks to use "$1" on:'
+  allowOnce: Allow once
+  deny: Deny
+markdown:
+  close: Close
+  copied: Copied
+  copyLink: Copy link
+  externalLinkWarning: This link opens a website outside opentowork. Check the address before you open it.
+  openExternalLink: Open external link?
+  openLink: Open link
+  imageNotAvailable: Image not shown
+analysis:
+  label: 'Analysis: $1'
+  match: match
+  dealBreaker: Deal-breaker
+  dealBreakerCriterion: deal-breaker
+  criteria: Criteria
+  unknownCount: 'Not assessed, left out of the score: $1'
+  strengths: Strengths
+  gaps: Gaps
+  questions: Questions to ask
+  categories:
+    requiredSkills: Required skills
+    preferredSkills: Preferred skills
+    experience: Experience
+    languages: Languages
+    conditions: Conditions
+    education: Education
+  statuses:
+    met: Met
+    partial: Partly met
+    missing: Missing
+    unknown: Unknown
+  recommendations:
+    apply: Apply
+    applyWithCaveats: Apply, with caveats
+    skip: Skip

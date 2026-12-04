@@ -11,3 +11,15 @@ export const connectionItem = storage.defineItem<Connection | null>('local:conne
 export const mainModelItem = storage.defineItem<ModelRef | null>('local:mainModel', {
   fallback: null,
 })
+
+/** The workspace folder, on the computer opencode runs on; null until the user chose it. */
+export const workspaceItem = storage.defineItem<string | null>('local:workspace', {
+  fallback: null,
+})
+
+/** The chat the panel shows, with the service and folder it belongs to. */
+export const chatSessionItem = storage.defineItem<{
+  serverUrl: string
+  directory: string
+  sessionID: string
+} | null>('local:chatSession', { fallback: null })

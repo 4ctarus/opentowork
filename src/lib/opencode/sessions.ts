@@ -1,0 +1,95 @@
+import { type ChatState, chatFromHistory, type HistoryItem } from '../chat/state'
+import { AGENT_ID } from '../workspace/templates'
+import { call, type ModelRef, OpencodeError, type OpencodeClient, send } from './client'
+
+/** How many messages the panel shows when it reopens a chat. */
+const HISTORY_LIMIT = 100
+
+export async function createSession(
+  client: OpencodeClient,
+  { directory, model }: { directory: string; model: ModelRef | null },
+): Promise<string> {
+  const { data } = await call(() =>
+    client.POST('/api/session', {
+      body: { location: { directory }, agent: AGENT_ID, model, title: 'opentowork' },
+    }),
+  )
+  return data.id
+}
+
+export async function sendPrompt(
+  client: OpencodeClient,
+  sessionID: string,
+  text: string,
+): Promise<void> {
+  await call(() =>
+    client.POST('/api/session/{sessionID}/prompt', {
+      params: { path: { sessionID } },
+      body: { text },
+    }),
+  )
+}
+
+export async function interruptSession(client: OpencodeClient, sessionID: string): Promise<void> {
+  await call(() =>
+    client.POST('/api/session/{sessionID}/interrupt', { params: { path: { sessionID } } }),
+  )
+}
+
+export function replyPermission(
+  client: OpencodeClient,
+  sessionID: string,
+  requestID: string,
+  decision: 'once' | 'reject',
+): Promise<void> {
+  return send(() =>
+    client.POST('/api/session/{sessionID}/permission/{requestID}/reply', {
+      params: { path: { sessionID, requestID } },
+      body: { decision },
+    }),
+  )
+}
+
+/** The chat of a session as opencode stored it, or null when the session no longer exists. */
+export async function loadChat(
+  client: OpencodeClient,
+  sessionID: string,
+): Promise<ChatState | null> {
+  const params = { path: { sessionID } }
+  let session
+  try {
+    session = await call(() => client.GET('/api/session/{sessionID}', { params }))
+  } catch (error) {
+    if (
+      error instanceof OpencodeError &&
+      error.code === 'unexpected-response' &&
+      isNotFound(error.cause)
+    )
+      return null
+    throw error
+  }
+  const [history, permissions] = await Promise.all([
+    call(() =>
+      client.GET('/api/session/{sessionID}/message', {
+        params: { ...params, query: { order: 'desc', limit: String(HISTORY_LIMIT) } },
+      }),
+    ),
+    call(() => client.GET('/api/session/{sessionID}/permission', { params })),
+  ])
+  // openapi-fetch types empty `metadata` objects as `{}`, the schema as `Record<string, never>`: the same JSON.
+  const chat = chatFromHistory(sessionID, history.data.toReversed() as HistoryItem[], session.data)
+  // Pending requests are not in the history.
+  return {
+    ...chat,
+    permissions: permissions.data.map(({ id, action, resources }) => ({ id, action, resources })),
+  }
+}
+
+function isNotFound(error: unknown): boolean {
+  return (
+    typeof error === 'object' &&
+    error !== null &&
+    '_tag' in error &&
+    error._tag === 'SessionNotFoundError'
+  )
+}

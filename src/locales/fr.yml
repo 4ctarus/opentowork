@@ -15,7 +15,7 @@ pairing:
     unreachable: "Rien ne répond à $1. Démarrez le service d'opencode, puis réessayez :"
     unexpectedResponse: opencode a donné une réponse inattendue. Vérifiez qu'il est à jour.
 connected:
-  title: Connecté à opencode
+  badge: Connecté
   server: Serveur
   version: Version
   checking: Vérification de la connexion…
@@ -33,3 +33,80 @@ models:
   default: Modèle par défaut d'opencode ($1)
   defaultUnavailable: Modèle par défaut d'opencode
   none: "Aucun modèle capable d'appeler des outils n'est disponible. Connectez un fournisseur dans opencode, puis réessayez :"
+settings:
+  title: Réglages
+  workspace: Espace de travail
+  changeWorkspace: Changer de dossier
+workspace:
+  title: Choisissez le dossier de travail
+  intro: opentowork garde votre CV, les offres que vous analysez et vos candidatures sous forme de fichiers dans un dossier, sur l'ordinateur où tourne opencode.
+  label: Dossier de travail
+  hint: Un chemin absolu. opentowork crée le dossier s'il n'existe pas.
+  privacy: Tout reste sur cet ordinateur, sauf ce que l'agent envoie au fournisseur de modèles choisi dans opencode.
+  create: Utiliser ce dossier
+  preparing: Préparation du dossier de travail…
+  errors:
+    agentNotLoaded: opencode n'a pas chargé l'agent opentowork depuis $1. Vérifiez qu'opencode peut lire ce dossier, puis réessayez.
+    pluginFailed: "opencode n'a pas pu démarrer les outils d'affichage d'opentowork : $1"
+chat:
+  emptyTitle: Posez vos questions sur votre recherche d'emploi
+  emptyDescription: Collez une offre d'emploi pour l'évaluer, ou demandez de l'aide pour votre CV.
+  message: Message
+  placeholder: Écrivez à l'agent…
+  send: Envoyer
+  stop: Arrêter
+  newChat: Nouvelle conversation
+  working: En cours…
+  thinking: Réflexion…
+  reasoning: Raisonnement
+  stopped: Arrêté.
+  failed: "L'agent s'est arrêté sur une erreur : $1"
+  scrollToBottom: Aller au dernier message
+  usage: $1 jetons
+  usageWithCost: $1 jetons · $2
+tools:
+  pending: En attente
+  running: En cours
+  completed: Terminé
+  error: Erreur
+  input: Entrée
+  output: Résultat
+  showAnalysis: Analyse de l'offre
+permissions:
+  asked: "L'agent demande à utiliser « $1 » sur :"
+  allowOnce: Autoriser une fois
+  deny: Refuser
+markdown:
+  close: Fermer
+  copied: Copié
+  copyLink: Copier le lien
+  externalLinkWarning: Ce lien ouvre un site hors d'opentowork. Vérifiez l'adresse avant de l'ouvrir.
+  openExternalLink: Ouvrir le lien externe ?
+  openLink: Ouvrir le lien
+  imageNotAvailable: Image non affichée
+analysis:
+  label: 'Analyse : $1'
+  match: de correspondance
+  dealBreaker: Rédhibitoire
+  dealBreakerCriterion: rédhibitoire
+  criteria: Critères
+  unknownCount: 'Non évalués, exclus du score : $1'
+  strengths: Points forts
+  gaps: Manques
+  questions: Questions à poser
+  categories:
+    requiredSkills: Compétences requises
+    preferredSkills: Compétences souhaitées
+    experience: Expérience
+    languages: Langues
+    conditions: Conditions
+    education: Formation
+  statuses:
+    met: Rempli
+    partial: Partiellement rempli
+    missing: Manquant
+    unknown: Inconnu
+  recommendations:
+    apply: Postuler
+    applyWithCaveats: Postuler, avec réserves
+    skip: Passer

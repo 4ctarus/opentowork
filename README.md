@@ -3,8 +3,10 @@
 A browser side panel that connects to the [opencode](https://opencode.ai) on your computer to evaluate job postings on
 any site, tailor your CV and cover letter to them, and help you apply.
 
-> **Status: early.** The panel pairs with opencode and lets you choose the model. Analysis, CVs, letters and assisted
-> applications come next: see the [milestones](docs/decisions/0001-architecture.md#milestones).
+> **Status: early.** The panel pairs with opencode, prepares a workspace folder, and chats with the opentowork agent,
+> which can show the evaluation of a posting you paste as a card with a match score. Reading the posting on the page,
+> CVs, letters and assisted applications come next: see the
+> [milestones](docs/decisions/0001-architecture.md#milestones).
 
 opentowork is not affiliated with LinkedIn. The name is a nod to the "Open to Work" status.
 
@@ -23,8 +25,8 @@ The design and its reasons are in [decision 0001](docs/decisions/0001-architectu
 ## Requirements
 
 - A Chromium browser: Chrome, Edge, Brave, Arc, Vivaldi…
-- [opencode](https://opencode.ai) 2.3 or later, with at least one model provider connected. opentowork lists only the
-  models that can call tools.
+- [opencode](https://opencode.ai) 2.3.2 or later, with at least one model provider connected. opentowork lists only
+  the models that can call tools.
 
 ## Try it from source
 
@@ -37,6 +39,9 @@ pnpm build
    pick `.output/chrome-mv3`.
 2. Click the opentowork button in the toolbar to open the side panel.
 3. In a terminal, run `opencode pair` and paste the link it prints into the panel. A link works once, within 5 minutes.
+4. Choose the workspace folder, `~/opentowork` by default. The panel writes three files there: `AGENTS.md`, the
+   agent's instructions; `opencode.jsonc`, the `opentowork` agent and its permissions; and
+   `.opencode/plugins/opentowork.js`, the tools that show results in the panel. opencode loads them by itself.
 
 `pnpm dev` starts a browser with the extension loaded and reloads it on every change.
 
@@ -51,11 +56,12 @@ pnpm build
 | `pnpm e2e`             | Builds, then runs the end-to-end tests in Chromium against a stand-in opencode        |
 | `pnpm opencode:schema` | Refreshes `opencode/openapi.json` from your opencode and regenerates the client types |
 
-To also run the end-to-end test against the opencode installed on your computer, which pairs with it through
-`opencode pair`:
+To also run the end-to-end tests against the opencode installed on your computer: they pair with it through
+`opencode pair`, create a workspace in a temporary folder, and ask the agent to evaluate a posting, which uses your
+model provider. `OPENTOWORK_E2E_MODEL` picks the model; otherwise opencode's default.
 
 ```sh
-OPENTOWORK_E2E_REAL_OPENCODE=1 pnpm e2e
+OPENTOWORK_E2E_REAL_OPENCODE=1 OPENTOWORK_E2E_MODEL=anthropic/claude-sonnet-5-5 pnpm e2e
 ```
 
 Contributor conventions are in [AGENTS.md](AGENTS.md).

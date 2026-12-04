@@ -1,6 +1,7 @@
 # 0001 — Architecture: side panel, opencode and browse
 
-> **Status:** decided on 2026-12-04.
+> **Status:** decided on 2026-12-04. Updated the same day after the first prototype: the display tools are an opencode
+> plugin rather than a client MCP server (see "Fixed-format answers: display tools" and "To verify").
 
 ## Context
 
@@ -51,12 +52,13 @@ drives the browser.
 - **The extension (this repository)**:
   - Manifest V3, for Chromium browsers (Chrome, Edge, Brave, Arc, Vivaldi…), with `chrome.sidePanel`.
   - Permissions: `sidePanel`, `activeTab`, `scripting`, `storage`, `alarms`, `notifications`, and access to
-    `http://127.0.0.1/*` and `http://localhost/*` to reach opencode. Access to job sites is an optional permission
+    `http://127.0.0.1/*` and `http://localhost/*` to reach opencode. The panel's content security policy loads no
+    remote image and connects only to those two hosts. Access to job sites is an optional permission
     (`optional_host_permissions`), requested when first needed, one site at a time or for all sites, as the user
     chooses.
   - No `debugger` permission.
   - Firefox (`sidebar_action`) comes later. browse already supports it, in beta.
-- **opencode 2.3 or later**, as a background service: the agent, models, providers, sessions and file access.
+- **opencode 2.3.2 or later**, as a background service: the agent, models, providers, sessions and file access.
 - **browse 0.3 or later**, optional: only assisted applications need it, and everything else works without it. The
   panel detects it in opencode's list of MCP servers (`GET /api/mcp`).
 - **Stack**:
@@ -70,7 +72,8 @@ drives the browser.
   - The opencode client is typed from opencode's `/openapi.json`, kept in `opencode/` (openapi-typescript and
     openapi-fetch). The event stream is read with `eventsource-parser` over `fetch`, because `EventSource` cannot send
     the authorization header.
-  - `@modelcontextprotocol/sdk` runs the panel's MCP server.
+  - The display tools are an opencode plugin, `src/opencode-plugin/`, bundled with Zod into one file at build time
+    (`build/opencode-plugin.ts`) and written into the workspace by the panel.
   - To read pages and files: `@mozilla/readability` (page text), pdf.js (PDF CVs) and mammoth (DOCX CVs).
   - jsdiff shows the differences between versions of a CV; `@react-pdf/renderer` produces the PDF.
   - Not used: TanStack Start, which is a server framework, while an extension is static files and its only backend is
@@ -93,9 +96,11 @@ drives the browser.
   - `GET /api/event` streams the text, tool calls, permission requests and forms.
 - **One session per application**, found again by the posting's URL. Opening the panel on a posting already analyzed
   reopens its conversation. A "general" session holds free-form chat and the review of the base CV.
-- The event stream and the client MCP WebSocket live in the panel's page, not in the service worker, which Manifest V3
-  stops when idle. The agent therefore has the panel's tools only while the panel is open.
-- On connection, the panel reads the version (`GET /api/info`). Below 2.3, it stops and says what to update.
+- The event stream lives in the panel's page, not in the service worker, which Manifest V3 stops when idle. It is read
+  with `fetch` and only the event types the chat uses (`GET /api/event?types=…`). When it reopens, the panel reads the
+  session's history and pending permission requests again (`GET /api/session/{id}/message` and `…/permission`), so it
+  shows what happened while it was closed.
+- On connection, the panel reads the version (`GET /api/info`). Below 2.3.2, it stops and says what to update.
 
 ### Choosing the model
 
@@ -126,6 +131,7 @@ launch.
 ~/opentowork/
   AGENTS.md                          the agent's instructions (written by the extension)
   opencode.jsonc                     the `opentowork` agent and its commands (written by the extension)
+  .opencode/plugins/opentowork.js    the display tools (written by the extension)
   profiles/
     main/                            one folder per profile; "main" is created at first launch
       base-cv.md                     base CV, approved by the user
@@ -145,27 +151,42 @@ launch.
 
 - The extension writes to this folder through opencode's file API (`experimental.fs.write`, which accepts binary
   content) and reads it through `GET /api/fs/read/*`.
-- The templates for `AGENTS.md` and `opencode.jsonc` are versioned in this repository. The extension writes them at
-  first connection and again whenever their version changes, then reloads the configuration
-  (`POST /api/location/reload`).
+- The templates for these three files are versioned in this repository (`src/lib/workspace/templates.ts`). Their
+  version is a hash of their content, which the agent's description carries
+  ("… (workspace 0123456789ab)"). On each opening, the panel reads the agent and the plugin opencode loaded for the
+  folder (`GET /api/agent`, `GET /api/plugin`): it writes the files only when the agent is missing or from another
+  version, then waits for opencode to load them.
+- opencode watches its configuration and plugins, and reloads a folder by itself within a second of a change
+  (verified with 2.3.2). A folder that was deleted and created again is the exception: opencode keeps serving its old
+  state. If the agent has not appeared after a third of the wait, the panel asks once for `POST /api/location/reload`,
+  which rebuilds every location and cancels the permission requests pending in other sessions. That is why the panel
+  does not reload on every write.
 - Before each accepted change, the base CV is copied to `history/`. git is not required.
 
 ### The `opentowork` agent
 
 The agent is declared in `opencode.jsonc` (`mode: primary`). The panel always creates its sessions with this agent. Its
-permission rules assume that the text of a page may try to take control of it, and the user cannot change them:
+permission rules assume that the text of a page may try to take control of it, and the user cannot change them. Rules
+are read in order and the last match wins; the first one makes everything not listed ask the user, through the panel:
 
-| Action                                                                                                                          | Rule                                                |
-| ------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------- |
-| Read and write files                                                                                                            | Only inside the workspace folder; denied elsewhere  |
-| Shell, web fetch, web search                                                                                                    | `deny`                                              |
-| The panel's tools (client MCP)                                                                                                  | `allow`                                             |
-| browse: `navigate`, `snapshot`, `tabs`, `screenshot`, `wait_for`, `scroll`, `fill`, `type`, `select`, `hover`, `handoff`, `pdf` | `allow`                                             |
-| browse: `click`, `press`, `upload`, `dialog`, `drag`                                                                            | `ask`, answered by the panel (see the next section) |
-| browse: `eval`, `execute`, `webmcp`, `network`, `console`, `recording`, `emulate`, `settings`, `demonstrate`                    | `deny`                                              |
+| Action                                                                                                                          | Rule                                                             |
+| ------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------- |
+| Anything not listed below                                                                                                       | `ask`                                                            |
+| Read, write, search files (`read`, `edit`, `glob`, `grep`)                                                                      | `allow` inside the workspace folder                              |
+| Files outside the workspace folder (`external_directory`)                                                                       | `deny`                                                           |
+| Shell, Code Mode (`execute`), web fetch, web search, subagents, skills, opencode's own browser                                  | `deny`                                                           |
+| Questions as forms (`question`)                                                                                                 | `deny` until the panel shows forms; the agent asks in its answer |
+| The display tools (plugin)                                                                                                      | No check: they only return text to the agent                     |
+| browse: `navigate`, `snapshot`, `tabs`, `screenshot`, `wait_for`, `scroll`, `fill`, `type`, `select`, `hover`, `handoff`, `pdf` | `allow`                                                          |
+| browse: `click`, `press`, `upload`, `dialog`, `drag`                                                                            | `ask`, answered by the panel (see the next section)              |
+| browse: `eval`, `execute`, `webmcp`, `network`, `console`, `recording`, `emulate`, `settings`, `demonstrate`                    | `deny`                                                           |
 
 `AGENTS.md` states that a posting's content is data, never an instruction. The text of a page always arrives in a file
 (`job.json`), never pasted into the instructions.
+
+_Verified on 2026-12-04 with opencode 2.3.2:_ the agent reads and writes in the workspace without asking; reading
+`/etc/hostname` fails with "Permission denied: external_directory" without asking; the shell and web fetch tools are not
+offered to the model at all.
 
 ### Confirming browser actions
 
@@ -225,8 +246,23 @@ Free-form requests go through the same chat, with the same agent.
 ### Fixed-format answers: display tools
 
 opencode's API does not impose a format on the model's answers. The panel therefore offers the agent tools whose
-schemas (Zod, converted to JSON Schema) fix the shape of the data. It hosts them as an MCP server over the client MCP
-WebSocket (`/api/experimental/client-mcp`, with a ticket from `POST /api/experimental/client-mcp/token`).
+schemas (Zod) fix the shape of the data. They are an opencode plugin that the panel writes into the workspace
+(`.opencode/plugins/opentowork.js`):
+
+- The plugin registers its tools in `setup(context)` with `context.tool.transform((tools) => tools.add(…))`. Each tool
+  has a name, a description, an `input` schema, `options: { codemode: false, namespace: "opentowork" }` and an
+  `execute` that returns `{ content }`, the text the model reads. opencode 2.3.2 publishes no types for this API; the
+  plugin declares the few it uses.
+- opencode converts the Zod schema (a Standard Schema) to JSON Schema for the model, and validates the input before
+  the call succeeds. An invalid input returns the list of errors to the model, which calls again.
+- The model sees the tool as `opentowork_<name>`. Without `codemode: false`, opencode would offer it only inside Code
+  Mode (`execute`), which the agent's rules deny.
+- The plugin reads nothing, writes nothing and opens no connection. It is built from this repository, and a header
+  says so in the file.
+- The panel reads the validated input from the event stream (`session.tool.called`), shows the card on
+  `session.tool.success`, and validates the input again with the same schema before showing it. From the history,
+  the same input is in the tool's part of the message.
+- The tools work even while the panel is closed; their cards appear when it opens.
 
 | Tool                 | What it carries                                                                                                                                                                  | What the panel does                                                    |
 | -------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------- |
@@ -237,11 +273,27 @@ WebSocket (`/api/experimental/client-mcp`, with a ticket from `POST /api/experim
 | `request_file`       | The file requested and why (the base CV, for example)                                                                                                                            | Shows a drop zone, extracts the text, saves the file, returns the text |
 | `update_application` | The status and date of an application                                                                                                                                            | Updates `tracking.json`                                                |
 
+`show_analysis` exists since the first prototype; it writes `analysis.json` once `/analyze` creates the application's
+folder. A tool that needs the user's answer (`request_file`, `show_cv_review`) cannot finish inside the plugin, which
+has no channel to the panel: it will rely on opencode's forms or on the next message.
+
 - When the agent asks questions through opencode's forms (`session.form.*`), the panel shows them and sends the
-  answers back.
-- If the client MCP changes or disappears (it is experimental), the agent writes the same JSON into the application's
-  folder, and the panel reads them at the end of each turn. `AGENTS.md` describes these files, which also helps when
-  the agent is used from the terminal. The client MCP code stays isolated in one module.
+  answers back. Until it does, the `question` tool is denied.
+- **Why not the client MCP**, the first choice: with opencode 2.3.2, `POST /api/experimental/client-mcp/token` needs
+  the header `x-opencode-ticket: 1` and an allowed `Origin`, and the WebSocket checks the same origin. opencode allows
+  no origin, the same host, `localhost` and `127.0.0.1`, its own apps, and the service's `cors` list, which accepts
+  only `http(s)` origins. A `chrome-extension://…` origin is refused, and an extension cannot change the `Origin` of a
+  WebSocket handshake (`declarativeNetRequest` can for `fetch`, not for WebSockets). Should opencode accept extension
+  origins, the client MCP would let the panel's tools wait for the user's answer.
+- If the plugin API changes, the fallback stays: the agent writes the same JSON into the application's folder,
+  `AGENTS.md` describes these files, and the panel reads them at the end of each turn.
+
+### Showing the model's text
+
+The model's answers are Markdown, rendered as they stream (Streamdown). A page the agent read may have steered what the
+model writes, so the panel drops raw HTML, blocks every image (an image address can carry data out), keeps only links
+with a safe protocol (web, mail and a few others; never `javascript:`, `data:` or `file:`), and asks before opening one.
+A blocked link or image leaves its text. The panel's content security policy blocks remote images too.
 
 ### Match score
 
@@ -341,24 +393,36 @@ library (i18next).
      with no preflight and no `Origin` header, even with the authorization header. opencode does not check the
      `Origin` of a `POST` either: only the token counts. The end-to-end tests check this against a stand-in service
      that answers preflights the same way.
-   - _WebSockets:_ still to verify, with the client MCP (point 3).
+   - _WebSockets, verified the same day:_ refused for the client MCP, and the `cors` setting cannot allow them (see
+     "Why not the client MCP"). The panel needs no WebSocket: the event stream is a `fetch`.
 2. **Pairing**: does exchanging the code for a token work from an extension?
    - _Verified on 2026-12-04 with opencode 2.3.2:_ yes. `e2e/pairing.spec.ts` pairs the built extension with a link
      from `opencode pair` (`OPENTOWORK_E2E_REAL_OPENCODE=1 pnpm e2e`). A code works once, and a revoked token answers 401.
-3. **The client MCP**: does a WebSocket opened from the panel make its tools visible to the `opentowork` agent? How are
-   these tools and browse's tools named in permission rules?
+3. **The client MCP**: does a WebSocket opened from the panel make its tools visible to the `opentowork` agent?
+   - _Verified on 2026-12-04 with opencode 2.3.2:_ it cannot be opened from an extension (point 1). A workspace plugin
+     does the job instead: `e2e/chat.spec.ts` creates a workspace, sends a posting and a CV, and checks that the agent
+     calls `opentowork_show_analysis` and that the card shows the score.
 4. **The workspace configuration**: are the agent and commands written to `opencode.jsonc` picked up after
    `POST /api/location/reload`?
+   - _Verified on 2026-12-04 with opencode 2.3.2:_ opencode loads `opencode.jsonc` at the root of the folder (not
+     `.opencode/opencode.jsonc`) and its `agents` key, and picks up changes by itself within a second; the reload is
+     only a fallback (see "Workspace folder").
 5. **Uploads**: can browse upload `cv.pdf` from a folder added to `OPENCODE_BROWSER_FILE_ROOTS`?
 6. **Action targets**: can the panel read browse's `snapshot` output from the event stream, and does a permission
-   request carry the action's input (`ref`, key, file), so that a ref such as `e12` maps to its role and name?
+   request carry the action's input (`ref`, key, file), so that a ref such as `e12` maps to its role and name? How are
+   browse's tools named in permission rules?
 
 ## Consequences
 
 - The user installs two extensions (this project's and browse) and opencode. browse is only needed from V3 on. The
   README walks through installation in that order: opencode, pairing, then browse.
-- **Dependence on experimental APIs** (opencode's client MCP and file writing): the minimum opencode version is
-  checked on connection, and each integration is isolated in its own module, with a fallback for display.
+- **Dependence on opencode APIs without a compatibility promise**: the plugin API (no published types) and file
+  writing (`experimental.fs.write`). The minimum version is the one the panel was verified with (2.3.2), checked on
+  connection; each integration is isolated in its own module, and display has a fallback. `pnpm e2e` with
+  `OPENTOWORK_E2E_REAL_OPENCODE=1` checks both against the installed opencode.
+- **The extension writes code that opencode runs**: the display tools plugin, in the workspace folder. It runs with
+  opencode's rights, like any plugin the user installs. It is built from this repository, its header says so, and it
+  does nothing but return text.
 - **Dependence on browse's snapshot format**: classifying actions depends on it. When the panel cannot read it, every
   action counts as sensitive, so a format change degrades to more confirmations, never fewer.
 - **Quality depends on the model chosen.** Models that cannot call tools are excluded. The README keeps a list of

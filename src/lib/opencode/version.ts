@@ -1,5 +1,8 @@
-/** The first opencode release with every API the panel relies on (decision 0001). */
-export const MIN_OPENCODE_VERSION = '2.3.0'
+/**
+ * The opencode release the panel was verified with (decision 0001): its plugin API, which gives the agent the display
+ * tools, has no published types or compatibility promise yet.
+ */
+export const MIN_OPENCODE_VERSION = '2.3.2'
 
 type Parsed = { numbers: [number, number, number]; preRelease: boolean }
 

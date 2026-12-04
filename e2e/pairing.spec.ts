@@ -1,7 +1,6 @@
-import { execFileSync } from 'node:child_process'
-
 import { type FakeOpencode, startFakeOpencode } from './fake-opencode'
 import { expect, test } from './fixtures'
+import { pairWithRealOpencode, realOpencode } from './real-opencode'
 
 test.describe('pairing with a stand-in opencode', () => {
   let opencode: FakeOpencode
@@ -24,7 +23,8 @@ test.describe('pairing with a stand-in opencode', () => {
     await page.getByLabel('Pairing link').fill(opencode.pairingLink())
     await page.getByRole('button', { name: 'Connect' }).click()
 
-    await expect(page.getByText('Connected to opencode')).toBeVisible()
+    await expect(page.getByText('Choose the workspace folder')).toBeVisible()
+    await page.getByRole('button', { name: 'Settings' }).click()
     await expect(page.getByText('2.3.2')).toBeVisible()
     // The service answers preflights without CORS headers, like opencode. The extension's host permission means
     // Chromium sends no preflight at all, even with the Authorization header.
@@ -39,6 +39,7 @@ test.describe('pairing with a stand-in opencode', () => {
     await expect(chosen).toHaveText('GPT-6')
 
     await page.reload()
+    await page.getByRole('button', { name: 'Settings' }).click()
     await expect(chosen).toHaveText('GPT-6')
 
     await page.getByRole('button', { name: 'Disconnect' }).click()
@@ -50,7 +51,7 @@ test.describe('pairing with a stand-in opencode', () => {
     await page.goto(panelUrl)
     await page.getByLabel('Pairing link').fill(link)
     await page.getByRole('button', { name: 'Connect' }).click()
-    await expect(page.getByText('Connected to opencode')).toBeVisible()
+    await page.getByRole('button', { name: 'Settings' }).click()
     await page.getByRole('button', { name: 'Disconnect' }).click()
 
     await page.getByLabel('Pairing link').fill(link)
@@ -62,7 +63,7 @@ test.describe('pairing with a stand-in opencode', () => {
     await page.goto(panelUrl)
     await page.getByLabel('Pairing link').fill(opencode.pairingLink())
     await page.getByRole('button', { name: 'Connect' }).click()
-    await expect(page.getByText('Connected to opencode')).toBeVisible()
+    await expect(page.getByText('Choose the workspace folder')).toBeVisible()
 
     opencode.revokeTokens()
     await page.reload()
@@ -74,24 +75,12 @@ test.describe('pairing with a stand-in opencode', () => {
   })
 })
 
-// Against the opencode installed on this computer: OPENTOWORK_E2E_REAL_OPENCODE=1 pnpm e2e
 test.describe('pairing with the real opencode', () => {
-  test.skip(!process.env.OPENTOWORK_E2E_REAL_OPENCODE, 'set OPENTOWORK_E2E_REAL_OPENCODE=1 to run')
+  test.skip(!realOpencode, 'set OPENTOWORK_E2E_REAL_OPENCODE=1 to run')
 
   test('pairs with a link from opencode pair and lists its models', async ({ page, panelUrl }) => {
-    const printed = execFileSync('opencode', ['pair'], {
-      encoding: 'utf8',
-      timeout: 30_000,
-      stdio: ['ignore', 'pipe', 'pipe'],
-    })
-    const link = /http:\/\/(?:127\.0\.0\.1|localhost):\d+\/auth\/connect\/\S+/.exec(printed)?.[0]
-    expect(link, 'opencode pair printed no local link').toBeTruthy()
-
-    await page.goto(panelUrl)
-    await page.getByLabel('Pairing link').fill(link!)
-    await page.getByRole('button', { name: 'Connect' }).click()
-
-    await expect(page.getByText('Connected to opencode')).toBeVisible()
+    await pairWithRealOpencode(page, panelUrl)
+    await page.getByRole('button', { name: 'Settings' }).click()
     await expect(page.getByRole('combobox', { name: 'Main model' })).toContainText(
       "opencode's default",
     )

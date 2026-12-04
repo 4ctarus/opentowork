@@ -1,0 +1,85 @@
+import { describe, expect, it } from 'vitest'
+
+import { createOpencodeClient } from './client'
+import { createSession, loadChat, replyPermission } from './sessions'
+
+const connection = { serverUrl: 'http://127.0.0.1:49374', token: 't0ken' }
+const tokens = { input: 1, output: 2, reasoning: 0, cache: { read: 0, write: 0 } }
+
+function service(answer: (request: Request, url: URL) => Response | Promise<Response>) {
+  const seen: Request[] = []
+  const fetchImpl: typeof fetch = async (input, init) => {
+    const request = new Request(input, init)
+    seen.push(request.clone())
+    return answer(request, new URL(request.url))
+  }
+  return { client: createOpencodeClient(connection, fetchImpl), seen }
+}
+
+describe('createSession', () => {
+  it('creates the session in the workspace, with the opentowork agent and the chosen model', async () => {
+    const { client, seen } = service(() => Response.json({ data: { id: 'ses_1' } }))
+    const model = { providerID: 'anthropic', id: 'claude-sonnet-5-5' }
+    await expect(createSession(client, { directory: '/w', model })).resolves.toBe('ses_1')
+    expect(await seen[0]?.json()).toEqual({
+      location: { directory: '/w' },
+      agent: 'opentowork',
+      model,
+      title: 'opentowork',
+    })
+  })
+})
+
+describe('loadChat', () => {
+  it('reads the newest messages in order, and the pending permission requests', async () => {
+    const { client, seen } = service((_request, url) =>
+      url.pathname.endsWith('/permission')
+        ? Response.json({
+            data: [
+              {
+                id: 'per_1',
+                sessionID: 'ses_1',
+                action: 'webfetch',
+                resources: ['https://a.test'],
+              },
+            ],
+          })
+        : url.pathname.endsWith('/message')
+          ? Response.json({
+              data: [
+                { id: 'msg_2', time: { created: 2 }, type: 'user', text: 'Second' },
+                { id: 'msg_1', time: { created: 1 }, type: 'user', text: 'First' },
+              ],
+              cursor: {},
+            })
+          : Response.json({
+              data: { id: 'ses_1', time: { created: 1, updated: 2 }, cost: 0, tokens },
+            }),
+    )
+    const chat = await loadChat(client, 'ses_1')
+    expect(chat?.messages.map((message) => message.id)).toEqual(['msg_1', 'msg_2'])
+    expect(chat?.permissions).toEqual([
+      { id: 'per_1', action: 'webfetch', resources: ['https://a.test'] },
+    ])
+    expect(new URL(seen[1]?.url ?? '').search).toBe('?order=desc&limit=100')
+  })
+
+  it('returns null for a session opencode no longer has', async () => {
+    const { client } = service(() =>
+      Response.json(
+        { _tag: 'SessionNotFoundError', sessionID: 'ses_1', message: 'Session not found' },
+        { status: 404 },
+      ),
+    )
+    await expect(loadChat(client, 'ses_1')).resolves.toBeNull()
+  })
+})
+
+describe('replyPermission', () => {
+  it('accepts the empty answer opencode gives', async () => {
+    const { client, seen } = service(() => new Response(null, { status: 204 }))
+    await expect(replyPermission(client, 'ses_1', 'per_1', 'reject')).resolves.toBeUndefined()
+    expect(new URL(seen[0]?.url ?? '').pathname).toBe('/api/session/ses_1/permission/per_1/reply')
+    expect(await seen[0]?.json()).toEqual({ decision: 'reject' })
+  })
+})

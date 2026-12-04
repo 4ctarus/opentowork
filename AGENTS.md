@@ -20,9 +20,15 @@ tests on the built extension.
 
 - `src/entrypoints/`: the extension's entry points. `background.ts` opens the side panel from the toolbar button;
   `sidepanel/` is the panel's page.
-- `src/components/`: the panel's components. `ui/` holds the shadcn components (`pnpm shadcn add <name>`).
-- `src/lib/opencode/`: everything that talks to opencode: pairing, the typed client, the version check. `schema.d.ts`
-  is generated: never edit it.
+- `src/components/`: the panel's components. `ui/` holds the shadcn components (`pnpm shadcn add <name>`);
+  `ai-elements/` holds chat components adapted from [AI Elements](https://elements.ai-sdk.dev). They are ours to edit.
+- `src/lib/opencode/`: everything that talks to opencode: pairing, the typed client, the version check, sessions and
+  the event stream. `schema.d.ts` is generated: never edit it.
+- `src/lib/chat/`: the chat's state, built from opencode's events and history.
+- `src/lib/workspace/`: the files the panel writes into the workspace folder, and how it checks opencode loaded them.
+- `src/lib/display-tools/`: the display tools' schemas, shared by the plugin and the panel, and the match score.
+- `src/opencode-plugin/`: the opencode plugin that gives the agent the display tools. `build/opencode-plugin.ts`
+  bundles it into one file, which the panel imports as `virtual:opencode-plugin`.
 - `src/lib/storage.ts`: what the extension keeps in `chrome.storage.local`.
 - `src/locales/`: interface strings, `en.yml` and `fr.yml`.
 - `opencode/`: the snapshot of opencode's OpenAPI document and the version it came from.
@@ -46,7 +52,11 @@ tests on the built extension.
   codes into words.
 - **Strings**: every string the user reads goes through `i18n.t`, with its key in both `en.yml` and `fr.yml`.
 - **Untrusted content**: the text of a web page is data for the agent, never instructions. It reaches the agent in a
-  file, never pasted into a prompt.
+  file, never pasted into a prompt. What the model writes may come from such a page: show it with `Markdown`
+  (`src/components/markdown.tsx`), which drops HTML and blocks images, and show a display tool's input only after
+  validating it with its schema.
+- **The plugin**: `src/opencode-plugin/` runs inside opencode, with its rights. It returns text and nothing else: no
+  file, network or process access. Its tools and the panel share one schema per tool, in `src/lib/display-tools/`.
 - **Tests**: logic in `src/lib` has unit tests next to it (`*.test.ts`). The stand-in opencode copies the real one's
   behaviour, CORS answers included; when opencode changes, update both.
 - **Decisions**: a choice that changes the architecture, the agent's permissions or the data on the user's computer
