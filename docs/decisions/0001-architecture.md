@@ -3,7 +3,9 @@
 > **Status:** decided on 2026-12-04. Updated the same day after the first prototype: the display tools are an opencode
 > plugin rather than a client MCP server (see "Fixed-format answers: display tools" and "To verify"). Updated on
 > 2026-12-05 with reading postings and `/analyze`: how the panel gets access to a tab, and what it keeps about each
-> posting (see "Components", "Reading postings" and "Connecting the panel to opencode").
+> posting (see "Components", "Reading postings" and "Connecting the panel to opencode"). Updated again the same day
+> with the base CV and the files the agent may not change (see "The `opentowork` agent" and "Base CV, review and
+> tailored CV").
 
 ## Context
 
@@ -146,7 +148,8 @@ launch.
   profiles/
     main/                            one folder per profile; "main" is created at first launch
       base-cv.md                     base CV, approved by the user
-      base-cv.source.pdf             original file (PDF or DOCX)
+      base-cv.source.pdf             original file (PDF, DOCX, Markdown or text)
+      base-cv.source.txt             its text, extracted by the extension
       review.md                      latest review of the base CV
       criteria.md                    search criteria and deal-breakers (location, contract, salary, languages)
       history/                       previous versions of the base CV, dated
@@ -184,6 +187,8 @@ are read in order and the last match wins; the first one makes everything not li
 | ------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------- |
 | Anything not listed below                                                                                                       | `ask`                                                            |
 | Read, write, search files (`read`, `edit`, `glob`, `grep`)                                                                      | `allow` inside the workspace folder                              |
+| Write its own configuration and instructions (`opencode.json*`, `AGENTS.md`, `CLAUDE.md`, `.opencode/`), at any depth           | `deny`                                                           |
+| Write what the user approved or the panel produced (`base-cv.md`, `base-cv.source.*`, `history/`, `job.json`, `analysis.json`)  | `deny`                                                           |
 | Files outside the workspace folder (`external_directory`)                                                                       | `deny`                                                           |
 | Shell, Code Mode (`execute`), web fetch, web search, subagents, skills, opencode's own browser                                  | `deny`                                                           |
 | Questions as forms (`question`)                                                                                                 | `deny` until the panel shows forms; the agent asks in its answer |
@@ -198,6 +203,12 @@ are read in order and the last match wins; the first one makes everything not li
 _Verified on 2026-12-04 with opencode 2.3.2:_ the agent reads and writes in the workspace without asking; reading
 `/etc/hostname` fails with "Permission denied: external_directory" without asking; the shell and web fetch tools are not
 offered to the model at all.
+
+_Verified on 2026-12-05:_ an `edit` rule matches the path relative to the workspace, with `*` and `**` globs. Without
+the `deny` rules on its own files, the agent could rewrite `opencode.jsonc` or add a plugin, and so give itself the
+shell: a posting's text could ask it to. With them, writing `opencode.jsonc`, `AGENTS.md`, `.opencode/plugins/x.js`,
+`profiles/main/base-cv.md` or `applications/a/job.json` fails with "Permission denied: edit", and other files are
+still written.
 
 ### Confirming browser actions
 
@@ -241,7 +252,8 @@ as completions in the chat (`GET /api/command`):
 | `/letter`    | Write the cover letter                          |
 | `/apply`     | Fill in the application with browse             |
 
-Free-form requests go through the same chat, with the same agent.
+Free-form requests go through the same chat, with the same agent. The panel runs two more commands itself:
+`/import-cv`, after the user imported a CV file, and `/base-cv-approved`, after they approved the base CV.
 
 opencode keeps the expanded template as the user's message. Each template starts with the line
 `/<command> <arguments>`, which tells the panel to show the command's name rather than its instructions.
@@ -293,12 +305,16 @@ schemas (Zod) fix the shape of the data. They are an opencode plugin that the pa
 | `show_letter`        | The path of `letter.md` and its language                                                                                                                                         | Shows the letter, copies it, exports it                                |
 | `show_cv_review`     | Proposed changes to the base CV, one at a time                                                                                                                                   | Has the user accept or reject each one, updates `base-cv.md`           |
 | `request_file`       | The file requested and why (the base CV, for example)                                                                                                                            | Shows a drop zone, extracts the text, saves the file, returns the text |
+| `show_base_cv`       | The base CV in Markdown, as the agent structured it from the imported file, and notes on what it could not read                                                                  | Shows it; when the user approves it, writes `base-cv.md`               |
 | `update_application` | The status and date of an application                                                                                                                                            | Updates `tracking.json`                                                |
 
 `show_analysis` exists since the first prototype. In an application's conversation, the panel writes its validated
 input to the folder's `analysis.json`, with the score it computed (percentage, number of unknown criteria, names of
-the unmet deal-breakers) and the weights it used. A tool that needs the user's answer (`request_file`, `show_cv_review`) cannot finish inside the plugin, which
-has no channel to the panel: it will rely on opencode's forms or on the next message.
+the unmet deal-breakers) and the weights it used.
+
+A tool that needs the user's answer (`request_file`, `show_base_cv`, `show_cv_review`) cannot finish inside the
+plugin, which has no channel to the panel. Its result tells the agent to end its answer; the panel then sends the
+next message, a command, once the user acted (see "Base CV, review and tailored CV").
 
 - When the agent asks questions through opencode's forms (`session.form.*`), the panel shows them and sends the
   answers back. Until it does, the `question` tool is denied.
@@ -342,11 +358,17 @@ A blocked link or image leaves its text. The panel's content security policy blo
 ### Base CV, review and tailored CV
 
 - **The base CV**: the first time it is needed and there is no `base-cv.md`, the agent asks for it with `request_file`.
-  Until the panel offers `request_file`, `/analyze` asks the user to paste their CV in the chat, and saves it,
-  unchanged, only if they agree.
-  - The extension extracts the text (pdf.js or mammoth).
-  - The agent turns it into structured Markdown without changing the content.
-  - The user approves the result, which becomes `base-cv.md`.
+  The user can also import a CV from the general chat at any time, or paste it in the chat.
+  - The extension extracts the text: pdf.js for a PDF, mammoth for a DOCX; Markdown and text as they are. A file
+    over 10 MB, or without text (a scanned PDF), is refused with a message. pdf.js and mammoth load only when needed.
+  - It saves the file as `base-cv.source.<extension>` and its text as `base-cv.source.txt`, then runs `/import-cv` in
+    the conversation that asked for the CV, or the general chat.
+  - The agent turns the text into structured Markdown without changing the content, and proposes it with
+    `show_base_cv`. The proposal is in the tool's input, so what the user approves is what the panel shows.
+  - The user approves it in the panel, which keeps the previous base CV in `history/`, writes `base-cv.md`, and runs
+    `/base-cv-approved`: the agent carries on with what it was doing, the evaluation of a posting for example. To
+    change something, the user tells the agent, which proposes it again.
+  - Only the panel writes the base CV: the agent's rules deny it (see "The `opentowork` agent").
 - **The review** (`/review-cv`) covers structure, clarity, action verbs, quantified results, consistent dates, length,
   readability by applicant tracking systems (ATS), and spelling.
   - Proposals come one at a time; the user accepts or rejects each one.

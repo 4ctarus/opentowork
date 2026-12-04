@@ -45,8 +45,13 @@ describe('the opencode plugin', () => {
   it('adds the display tools under its namespace, outside Code Mode', async () => {
     const tools = await registeredTools()
     expect(plugin.id).toBe('opentowork')
-    expect(tools.map((tool) => tool.name)).toEqual(['show_analysis'])
-    expect(tools[0]?.options).toEqual({ codemode: false, namespace: 'opentowork' })
+    expect(tools.map((tool) => tool.name)).toEqual([
+      'show_analysis',
+      'request_file',
+      'show_base_cv',
+    ])
+    for (const tool of tools)
+      expect(tool.options).toEqual({ codemode: false, namespace: 'opentowork' })
   })
 
   it('validates the input with a Standard Schema that converts to JSON Schema', async () => {

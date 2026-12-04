@@ -1,4 +1,5 @@
 import { showAnalysisInput, computeMatchScore } from './analysis'
+import { requestFileInput, showBaseCvInput } from './cv'
 
 /** opencode prefixes a plugin's tools with its namespace: `show_analysis` reaches the model as `opentowork_show_analysis`. */
 export const DISPLAY_TOOL_NAMESPACE = 'opentowork'
@@ -18,6 +19,20 @@ export const displayTools = {
         ? 'The panel shows the analysis. No criterion could be assessed, so there is no score.'
         : `The panel shows the analysis with a match score of ${percent}%. Do not repeat the criteria: the user sees them.`
     },
+  },
+  request_file: {
+    description:
+      'Asks the user for a file in the opentowork panel, which shows a file picker and extracts the file’s text. Call it when you need the user’s CV and profiles/main/base-cv.md does not exist, then end your answer: the panel tells you when the file is imported.',
+    input: requestFileInput,
+    result: () =>
+      'The panel shows a file picker for the CV, and says the user may paste it in the chat instead. End your answer now, without repeating the request; the user’s next message tells you what they did.',
+  },
+  show_base_cv: {
+    description:
+      'Proposes the user’s base CV in the opentowork panel, which shows it with your notes. The user approves it there, and the panel saves it as profiles/main/base-cv.md; or they ask you for changes, and you propose it again.',
+    input: showBaseCvInput,
+    result: () =>
+      'The panel shows the CV to the user, who approves it there or asks for changes. Do not repeat the CV. End your answer now: the panel tells you when the user approves it.',
   },
 } as const
 

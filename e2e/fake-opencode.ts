@@ -4,8 +4,10 @@ import type { AddressInfo } from 'node:net'
 
 export type FakeOpencode = {
   url: string
-  /** The files the panel wrote, by absolute path. */
+  /** The files the panel wrote, by absolute path, as text. */
   files: Map<string, string>
+  /** The same files, as bytes. */
+  bytes: Map<string, Buffer>
   /** Whether opencode loads the workspace's files when they are written: false keeps the agent missing. */
   setLoadsWorkspace: (loads: boolean) => void
   /** A fresh one-time pairing link, as `opencode pair` prints it. */
@@ -97,6 +99,20 @@ export const ANALYSIS = {
   summary: 'A strong match on automation; German is the gap.',
 }
 
+/** What the stand-in agent writes, and the display tool it calls after. */
+type Reply = { words: string[]; tool?: { name: string; input: unknown; output: string } }
+
+function analysisReply(analysis: typeof ANALYSIS): Reply {
+  return {
+    words: ['Here ', 'is ', 'my ', 'evaluation.'],
+    tool: {
+      name: 'show_analysis',
+      input: analysis,
+      output: 'The panel shows the analysis with a match score of 67%.',
+    },
+  }
+}
+
 type Session = {
   id: string
   directory: string
@@ -114,13 +130,17 @@ let counter = 0
 const nextId = (prefix: string) => `${prefix}_${(++counter).toString().padStart(6, '0')}`
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
 
-function readBody(request: IncomingMessage): Promise<string> {
+function readBytes(request: IncomingMessage): Promise<Buffer> {
   return new Promise((resolve, reject) => {
     const chunks: Buffer[] = []
     request.on('data', (chunk: Buffer) => chunks.push(chunk))
-    request.on('end', () => resolve(Buffer.concat(chunks).toString()))
+    request.on('end', () => resolve(Buffer.concat(chunks)))
     request.on('error', reject)
   })
+}
+
+async function readBody(request: IncomingMessage): Promise<string> {
+  return (await readBytes(request)).toString()
 }
 
 function json(response: ServerResponse, status: number, body: unknown) {
@@ -138,6 +158,7 @@ export async function startFakeOpencode(): Promise<FakeOpencode> {
   const tokens = new Set<string>()
   const requests: FakeOpencode['requests'] = []
   const files = new Map<string, string>()
+  const bytes = new Map<string, Buffer>()
   const sessions = new Map<string, Session>()
   const streams = new Set<{ response: ServerResponse; types: string[] }>()
   let loadsWorkspace = true
@@ -174,7 +195,7 @@ export async function startFakeOpencode(): Promise<FakeOpencode> {
    * The stand-in agent. It reasons, writes, then calls the display tool, as opencode streams it. A prompt containing
    * "slowly" keeps writing until it is interrupted; one containing "permission" first asks to fetch a page.
    */
-  async function runTurn(session: Session, text: string, analysis: typeof ANALYSIS = ANALYSIS) {
+  async function runTurn(session: Session, text: string, reply: Reply = analysisReply(ANALYSIS)) {
     const sessionID = session.id
     const at = session.directory
     const userID = nextId('msg')
@@ -224,9 +245,7 @@ export async function startFakeOpencode(): Promise<FakeOpencode> {
 
     emit('session.text.started', { ...ids, ordinal: 0 }, at)
     let written = ''
-    const words = text.includes('slowly')
-      ? Array.from({ length: 600 }, () => 'and ')
-      : ['Here ', 'is ', 'my ', 'evaluation.']
+    const words = text.includes('slowly') ? Array.from({ length: 600 }, () => 'and ') : reply.words
     for (const word of words) {
       if (interrupted) break
       written += word
@@ -236,11 +255,11 @@ export async function startFakeOpencode(): Promise<FakeOpencode> {
     emit('session.text.ended', { ...ids, ordinal: 0, text: written }, at)
     content.push({ type: 'text', text: written })
 
-    if (!interrupted && !text.includes('slowly')) {
-      const call = { ...ids, id: 'call_analysis' }
-      emit('session.tool.input.started', { ...call, name: 'opentowork_show_analysis' }, at)
-      emit('session.tool.called', { ...call, input: analysis, executed: false }, at)
-      const output = 'The panel shows the analysis with a match score of 67%.'
+    if (!interrupted && !text.includes('slowly') && reply.tool) {
+      const { name, input, output } = reply.tool
+      const call = { ...ids, id: nextId('call') }
+      emit('session.tool.input.started', { ...call, name: `opentowork_${name}` }, at)
+      emit('session.tool.called', { ...call, input, executed: false }, at)
       emit(
         'session.tool.success',
         { ...call, content: [{ type: 'text', text: output }], executed: false },
@@ -248,9 +267,9 @@ export async function startFakeOpencode(): Promise<FakeOpencode> {
       )
       content.push({
         type: 'tool',
-        id: 'call_analysis',
-        name: 'opentowork_show_analysis',
-        state: { status: 'completed', input: analysis, content: [{ type: 'text', text: output }] },
+        id: call.id,
+        name: `opentowork_${name}`,
+        state: { status: 'completed', input, content: [{ type: 'text', text: output }] },
       })
     }
     session.history.push({
@@ -290,6 +309,49 @@ export async function startFakeOpencode(): Promise<FakeOpencode> {
       .filter((line) => !line.trim().startsWith('//'))
       .join('\n')
     return (JSON.parse(json) as { commands?: Record<string, { template: string }> }).commands ?? {}
+  }
+
+  /** What the stand-in agent does for a command, as its instructions say. */
+  function commandReply(session: Session, name: string, text: string): Reply {
+    const file = (path: string) => files.get(`${session.directory}/${path}`)
+    const evaluate = (folder: string): Reply => {
+      if (file('profiles/main/base-cv.md') === undefined)
+        return {
+          words: ['I ', 'need ', 'your ', 'CV ', 'first.'],
+          tool: {
+            name: 'request_file',
+            input: { file: 'base_cv', reason: 'I need your CV to evaluate this posting.' },
+            output: 'The panel shows a file picker for the CV.',
+          },
+        }
+      const job = file(`${folder}/job.json`)
+      const posting = job ? (JSON.parse(job) as { title: string; company?: string }) : undefined
+      return analysisReply(
+        posting
+          ? { ...ANALYSIS, job: { title: posting.title, company: posting.company ?? '' } }
+          : ANALYSIS,
+      )
+    }
+    if (name === 'analyze') return evaluate(text)
+    if (name === 'import-cv')
+      return {
+        words: ['Here ', 'is ', 'your ', 'CV.'],
+        tool: {
+          name: 'show_base_cv',
+          input: {
+            markdown: `# Base CV\n\n${file('profiles/main/base-cv.source.txt') ?? ''}`,
+            notes: ['The dates of the first position are unclear.'],
+          },
+          output: 'The panel shows the CV to the user.',
+        },
+      }
+    // base-cv-approved: carry on with the evaluation that asked for the CV, if any.
+    const analyze = session.history
+      .map((item) => (item.type === 'user' ? /^\/analyze (\S+)/.exec(String(item.text)) : null))
+      .findLast(Boolean)
+    return analyze?.[1]
+      ? evaluate(analyze[1])
+      : { words: ['Your ', 'base ', 'CV ', 'is ', 'saved.'] }
   }
 
   function agentFor(directory: string) {
@@ -361,7 +423,9 @@ export async function startFakeOpencode(): Promise<FakeOpencode> {
       })
     } else if (path === '/api/experimental/fs/write' && request.method === 'POST') {
       const target = url.searchParams.get('path') ?? ''
-      files.set(target, await readBody(request))
+      const body = await readBytes(request)
+      bytes.set(target, body)
+      files.set(target, body.toString())
       json(response, 200, { location, data: { path: target } })
     } else if (path.startsWith('/api/fs/read/')) {
       // Relative to the location, like opencode, which reads nothing outside it.
@@ -472,12 +536,7 @@ export async function startFakeOpencode(): Promise<FakeOpencode> {
       response.end()
       // opencode expands the template and keeps it as the user's message.
       const expanded = command.template.replaceAll('$ARGUMENTS', text).replaceAll('$1', text)
-      const job = files.get(`${session.directory}/${text}/job.json`)
-      const posting = job ? (JSON.parse(job) as { title: string; company?: string }) : undefined
-      const analysis = posting
-        ? { ...ANALYSIS, job: { title: posting.title, company: posting.company ?? '' } }
-        : ANALYSIS
-      void runTurn(session, expanded, analysis)
+      void runTurn(session, expanded, commandReply(session, name, text))
     } else if (session && sessionRoute?.[2] === '/interrupt' && request.method === 'POST') {
       session.interrupt?.()
       json(response, 200, { interrupted: true })
@@ -503,6 +562,7 @@ export async function startFakeOpencode(): Promise<FakeOpencode> {
       return `${url}/auth/connect/${code}`
     },
     files,
+    bytes,
     setLoadsWorkspace: (loads) => {
       loadsWorkspace = loads
     },

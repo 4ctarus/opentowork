@@ -7,7 +7,11 @@ import type { Page } from '@playwright/test'
 import { type FakeOpencode, startFakeOpencode } from './fake-opencode'
 import { expect, test } from './fixtures'
 import { startJobBoard } from './job-board'
+import { pdfWithLines } from './pdf'
 import { pairWithRealOpencode, realOpencode } from './real-opencode'
+
+/** The workspace folder the panel suggests with the stand-in opencode. */
+const WORKSPACE = '/home/someone/opentowork'
 
 /** In the extension's page, where `page.evaluate` runs. */
 declare const chrome: typeof browser
@@ -115,6 +119,7 @@ test.describe('analyzing the posting in the active tab, with a stand-in opencode
     context,
     page,
   }) => {
+    opencode.files.set(`${WORKSPACE}/profiles/main/base-cv.md`, BASE_CV)
     const board = await startJobBoard()
     try {
       // The panel reads the active tab of its window: here, the tab in front of the panel's own tab.
@@ -192,6 +197,112 @@ test.describe('analyzing the posting in the active tab, with a stand-in opencode
     ).toBeVisible()
     await expect(bar.getByRole('button', { name: 'Allow on all sites' })).toBeVisible()
     expect([...opencode.files.keys()].some((path) => path.includes('/applications/'))).toBe(false)
+  })
+})
+
+test.describe('the base CV, with a stand-in opencode', () => {
+  let opencode: FakeOpencode
+
+  test.beforeEach(async ({ page, panelUrl }) => {
+    opencode = await startFakeOpencode()
+    await page.goto(panelUrl)
+    await page.getByLabel('Pairing link').fill(opencode.pairingLink())
+    await page.getByRole('button', { name: 'Connect' }).click()
+    await page.getByRole('button', { name: 'Use this folder' }).click()
+    await expect(page.getByText('Ask anything about your job search')).toBeVisible()
+  })
+
+  test.afterEach(async () => {
+    await opencode.close()
+  })
+
+  test('asks for the CV, reads a PDF, has the user approve it, then evaluates the posting', async ({
+    context,
+    page,
+  }) => {
+    const board = await startJobBoard()
+    try {
+      const posting = await context.newPage()
+      await posting.goto(board.postingUrl)
+      await posting.bringToFront()
+      await page.getByRole('button', { name: 'Analyze this posting' }).click()
+
+      await expect(page.getByText('The agent asks for your CV')).toBeVisible()
+      await expect(page.getByText('I need your CV to evaluate this posting.')).toBeVisible()
+      const pdf = pdfWithLines(['Jane Doe', 'QA engineer, 6 years', 'Playwright, TypeScript'])
+      await page.getByLabel('CV file').setInputFiles({
+        name: 'Jane Doe CV.pdf',
+        mimeType: 'application/pdf',
+        buffer: pdf,
+      })
+
+      // pdf.js reads the text in the panel; the file and its text go to the workspace.
+      const proposal = page.getByRole('region', { name: 'Proposed base CV' })
+      await expect(proposal.getByRole('heading', { name: 'Base CV' })).toBeVisible()
+      await expect(proposal.getByText('Playwright, TypeScript')).toBeVisible()
+      await expect(proposal.getByText('The dates of the first position are unclear.')).toBeVisible()
+      await expect(page.getByText('Import my CV')).toBeVisible()
+      expect(opencode.bytes.get(`${WORKSPACE}/profiles/main/base-cv.source.pdf`)?.equals(pdf)).toBe(
+        true,
+      )
+      expect(opencode.files.get(`${WORKSPACE}/profiles/main/base-cv.source.txt`)).toBe(
+        'Jane Doe\nQA engineer, 6 years\nPlaywright, TypeScript\n',
+      )
+      await expect(page.getByText('Answered.')).toBeVisible()
+
+      // Approving saves the CV, and the agent carries on with the evaluation.
+      await proposal.getByRole('button', { name: 'Approve this CV' }).click()
+      await expect(proposal.getByText('Saved as your base CV.')).toBeVisible()
+      expect(opencode.files.get(`${WORKSPACE}/profiles/main/base-cv.md`)).toBe(
+        '# Base CV\n\nJane Doe\nQA engineer, 6 years\nPlaywright, TypeScript\n',
+      )
+      await expect(page.getByText('I approved my base CV')).toBeVisible()
+      const card = page.getByRole('region', { name: 'Analysis: Senior QA Automation Engineer' })
+      await expect(card.getByTestId('match-score')).toHaveText('67%')
+
+      await page.reload()
+      await expect(proposal.getByText('Saved as your base CV.')).toBeVisible()
+      await expect(proposal.getByRole('button', { name: 'Approve this CV' })).toHaveCount(0)
+    } finally {
+      await board.close()
+    }
+  })
+
+  test('replaces the base CV from the general chat and keeps the previous one', async ({
+    page,
+  }) => {
+    opencode.files.set(`${WORKSPACE}/profiles/main/base-cv.md`, '# Old CV\n')
+    await page.reload()
+    await expect(page.getByRole('button', { name: 'Replace your CV' })).toBeVisible()
+    await page.getByLabel('CV file').setInputFiles({
+      name: 'cv.md',
+      mimeType: 'text/markdown',
+      buffer: Buffer.from('Jane Doe\n\nQA engineer\n'),
+    })
+    const proposal = page.getByRole('region', { name: 'Proposed base CV' })
+    await proposal.getByRole('button', { name: 'Approve this CV' }).click()
+    await expect(page.getByText('Your base CV is saved.')).toBeVisible()
+    expect(opencode.files.get(`${WORKSPACE}/profiles/main/base-cv.md`)).toBe(
+      '# Base CV\n\nJane Doe\n\nQA engineer\n',
+    )
+    const history = [...opencode.files].filter(([path]) =>
+      /\/profiles\/main\/history\/base-cv\.\d{4}-\d\d-\d\dT\d\d-\d\d-\d\dZ\.md$/.test(path),
+    )
+    expect(history.map(([, content]) => content)).toEqual(['# Old CV\n'])
+  })
+
+  test('explains a file it cannot read', async ({ page }) => {
+    // The empty chat offers to import the CV, as the header does.
+    const chooser = page.waitForEvent('filechooser')
+    await page.getByRole('button', { name: 'Import your CV' }).last().click()
+    await (
+      await chooser
+    ).setFiles({
+      name: 'scan.pdf',
+      mimeType: 'application/pdf',
+      buffer: pdfWithLines([]),
+    })
+    await expect(page.getByText('This file has no text, as with a scanned PDF.')).toBeVisible()
   })
 })
 
@@ -296,6 +407,46 @@ test.describe('chat with the real opencode', () => {
       const [folder] = readdirSync(path.join(workspace, 'applications'))
       const files = readdirSync(path.join(workspace, 'applications', folder!))
       expect(files).toEqual(expect.arrayContaining(['job.json', 'analysis.json']))
+    } finally {
+      await deleteSessions(page)
+      await board.close()
+      rmSync(workspace, { recursive: true, force: true })
+    }
+  })
+
+  test('asks for the CV, proposes it from a PDF, then evaluates the posting once it is approved', async ({
+    context,
+    page,
+    panelUrl,
+  }) => {
+    test.setTimeout(480_000)
+    const workspace = mkdtempSync(path.join(tmpdir(), 'opentowork-e2e-'))
+    const board = await startJobBoard()
+    try {
+      await openWorkspace(page, panelUrl, workspace)
+      const posting = await context.newPage()
+      await posting.goto(board.postingUrl)
+      await posting.bringToFront()
+      await page.getByRole('button', { name: 'Analyze this posting' }).click()
+
+      await expect(page.getByText('The agent asks for your CV')).toBeVisible({ timeout: 240_000 })
+      await page.getByLabel('CV file').setInputFiles({
+        name: 'Jane Doe CV.pdf',
+        mimeType: 'application/pdf',
+        buffer: pdfWithLines(BASE_CV.split('\n').filter(Boolean)),
+      })
+      const proposal = page.getByRole('region', { name: 'Proposed base CV' })
+      await expect(proposal).toBeVisible({ timeout: 240_000 })
+      await expect(proposal.getByText('Jane Doe', { exact: false }).first()).toBeVisible()
+
+      await proposal.getByRole('button', { name: 'Approve this CV' }).click()
+      await expect(proposal.getByText('Saved as your base CV.')).toBeVisible()
+      expect(readFileSync(path.join(workspace, 'profiles/main/base-cv.md'), 'utf8')).toContain(
+        'Jane Doe',
+      )
+      const card = page.getByRole('region', { name: /^Analysis: / })
+      await expect(card).toBeVisible({ timeout: 240_000 })
+      await expect(card.getByTestId('match-score')).toHaveText(/^\d+%$/)
     } finally {
       await deleteSessions(page)
       await board.close()

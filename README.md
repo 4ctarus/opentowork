@@ -4,9 +4,10 @@ A browser side panel that connects to the [opencode](https://opencode.ai) on you
 any site, tailor your CV and cover letter to them, and help you apply.
 
 > **Status: early.** The panel pairs with opencode, prepares a workspace folder, reads the job posting in the active
-> tab and has the opentowork agent evaluate it against your base CV, shown as a card with a match score. Each posting
-> keeps its own conversation; a general chat takes any other request. Importing your CV, tailored CVs, letters and
-> assisted applications come next: see the [milestones](docs/decisions/0001-architecture.md#milestones).
+> tab and has the opentowork agent evaluate it against your base CV, shown as a card with a match score. It imports
+> your CV (PDF, Word, Markdown or text) and has you approve it as your base CV. Each posting keeps its own
+> conversation; a general chat takes any other request. Tailored CVs, letters and assisted applications come next: see
+> the [milestones](docs/decisions/0001-architecture.md#milestones).
 
 opentowork is not affiliated with LinkedIn. The name is a nod to the "Open to Work" status.
 
@@ -44,8 +45,9 @@ pnpm build
    `.opencode/plugins/opentowork.js`, the tools that show results in the panel. opencode loads them by itself.
 5. Open a job posting and click **Analyze this posting**. The panel may read a tab once you clicked the opentowork
    button in the toolbar while on it, or on every site if you allow it from the panel. It saves the posting to
-   `applications/<date>-<company>-<title>/job.json` and runs `/analyze` on it. Without a base CV
-   (`profiles/main/base-cv.md`), the agent asks you to paste yours.
+   `applications/<date>-<company>-<title>/job.json` and runs `/analyze` on it.
+6. The first time, the agent asks for your CV. Drop the file in the panel: it extracts the text, the agent structures
+   it, and you approve the result, saved as `profiles/main/base-cv.md`. The agent then evaluates the posting.
 
 `pnpm dev` starts a browser with the extension loaded and reloads it on every change.
 
@@ -61,8 +63,8 @@ pnpm build
 | `pnpm opencode:schema` | Refreshes `opencode/openapi.json` from your opencode and regenerates the client types |
 
 To also run the end-to-end tests against the opencode installed on your computer: they pair with it through
-`opencode pair`, create a workspace in a temporary folder, and ask the agent to evaluate a posting twice, pasted and
-read from a page, which uses your model provider. `OPENTOWORK_E2E_MODEL` picks the model; otherwise opencode's default.
+`opencode pair`, create a workspace in a temporary folder, and ask the agent to evaluate postings, pasted and read
+from a page, and to structure a CV, which uses your model provider. `OPENTOWORK_E2E_MODEL` picks the model; otherwise opencode's default.
 
 ```sh
 OPENTOWORK_E2E_REAL_OPENCODE=1 OPENTOWORK_E2E_MODEL=anthropic/claude-sonnet-5-5 pnpm e2e

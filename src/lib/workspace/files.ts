@@ -5,13 +5,13 @@ export async function writeWorkspaceFile(
   client: OpencodeClient,
   directory: string,
   path: string,
-  content: string,
+  content: string | ArrayBuffer,
 ): Promise<void> {
   await call(() =>
     client.POST('/api/experimental/fs/write', {
       params: { query: { path: joinPath(directory, path) } },
       body: content as never,
-      bodySerializer: (body: string) => body,
+      bodySerializer: (body: string | ArrayBuffer) => body,
       headers: { 'Content-Type': 'application/octet-stream' },
     }),
   )

@@ -30,12 +30,14 @@ tests on the built extension.
   `analysis.json`.
 - `src/lib/workspace/`: the files the panel writes into the workspace folder, and how it checks opencode loaded them.
 - `src/lib/display-tools/`: the display tools' schemas, shared by the plugin and the panel, and the match score.
+- `src/lib/cv/`: the text of a CV file (pdf.js, mammoth), extracted in the panel.
 - `src/opencode-plugin/`: the opencode plugin that gives the agent the display tools. `build/opencode-plugin.ts`
   bundles it into one file, which the panel imports as `virtual:opencode-plugin`.
 - `src/lib/storage.ts`: what the extension keeps in `chrome.storage.local`.
 - `src/locales/`: interface strings, `en.yml` and `fr.yml`.
 - `opencode/`: the snapshot of opencode's OpenAPI document and the version it came from.
-- `e2e/`: end-to-end tests, with a stand-in opencode (`fake-opencode.ts`) and a job site (`job-board.ts`).
+- `e2e/`: end-to-end tests, with a stand-in opencode (`fake-opencode.ts`), a job site (`job-board.ts`) and a PDF
+  builder (`pdf.ts`).
 - `docs/decisions/`: decision records (`NNNN-slug.md`).
 
 ## Commands
@@ -62,5 +64,7 @@ tests on the built extension.
   file, network or process access. Its tools and the panel share one schema per tool, in `src/lib/display-tools/`.
 - **Tests**: logic in `src/lib` has unit tests next to it (`*.test.ts`). The stand-in opencode copies the real one's
   behaviour, CORS answers included; when opencode changes, update both.
+- **The agent's rules** (`src/lib/workspace/templates.ts`): the agent may not write its own configuration or the
+  files the user approved or the panel produced. A new file of either kind gets a `deny` rule.
 - **Decisions**: a choice that changes the architecture, the agent's permissions or the data on the user's computer
   gets a new decision record, or an update to the one it changes.

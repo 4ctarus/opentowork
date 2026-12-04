@@ -1,10 +1,12 @@
-import { useMutation, useQueryClient } from '@tanstack/react-query'
-import { ArrowLeftIcon, SquarePenIcon } from 'lucide-react'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { ArrowLeftIcon, FileUpIcon, FileUserIcon, SquarePenIcon } from 'lucide-react'
 import { useEffect, useReducer, useState } from 'react'
 
 import { i18n } from '#i18n'
 import { ChatView } from '@/components/chat-view'
 import { ConnectionError } from '@/components/connection-error'
+import { type CvActions, CvFileButton } from '@/components/cv-cards'
+import { Notice } from '@/components/notice'
 import { PageBar } from '@/components/page-bar'
 import { Button } from '@/components/ui/button'
 import {
@@ -16,7 +18,8 @@ import {
   writePosting,
 } from '@/lib/applications'
 import { chatsReducer } from '@/lib/chat/chats'
-import { CHAT_EVENT_TYPES, type ChatState, emptyChat } from '@/lib/chat/state'
+import { CHAT_EVENT_TYPES, emptyChat } from '@/lib/chat/state'
+import { CvFileError, extractCvText } from '@/lib/cv/extract'
 import { findDisplayTool } from '@/lib/display-tools'
 import { showAnalysisInput } from '@/lib/display-tools/analysis'
 import type { Connection, ModelRef, OpencodeClient } from '@/lib/opencode/client'
@@ -26,12 +29,32 @@ import { postingKey } from '@/lib/posting/job'
 import { ALL_SITES, readTab, useActiveTab } from '@/lib/posting/tab'
 import { chatSessionItem } from '@/lib/storage'
 import { useStorageItem } from '@/lib/use-storage-item'
-import { applicationPath } from '@/lib/workspace/templates'
+import { readWorkspaceFile, writeWorkspaceFile } from '@/lib/workspace/files'
+import {
+  applicationPath,
+  BASE_CV,
+  BASE_CV_TEXT,
+  baseCvHistory,
+  baseCvSource,
+} from '@/lib/workspace/templates'
 
 type View = { kind: 'general' } | { kind: 'application'; key: string }
 
 /** The `show_analysis` calls already saved to `analysis.json` since the panel opened, by folder and call. */
 const savedAnalyses = new Set<string>()
+
+function cvFileErrorMessage(error: CvFileError): string {
+  switch (error.code) {
+    case 'unsupported':
+      return i18n.t('cv.errors.unsupported')
+    case 'too-large':
+      return i18n.t('cv.errors.tooLarge')
+    case 'no-text':
+      return i18n.t('cv.errors.noText')
+    case 'unreadable':
+      return i18n.t('cv.errors.unreadable')
+  }
+}
 
 /** Forgets a session opencode no longer has, in the general chat or the application that used it. */
 async function forgetSession(sessionID: string): Promise<void> {
@@ -127,6 +150,77 @@ export function JobSearch({
     return id
   }
 
+  /**
+   * Holds a session's chat before a command runs in it, or the first events of the answer would be lost. Null when
+   * opencode no longer has the session.
+   */
+  async function holdChat(sessionID: string): Promise<string | null> {
+    const chat = chats[sessionID] ?? (await loadChat(client, sessionID))
+    if (!chat) return null
+    dispatch({ type: 'set', chat })
+    return chat.sessionID
+  }
+
+  /** The general chat's session, created if needed. */
+  async function generalChat(): Promise<string> {
+    const held = generalSessionID ? await holdChat(generalSessionID) : null
+    if (held) return held
+    const id = await startChat()
+    await chatSessionItem.setValue({ ...where, sessionID: id })
+    return id
+  }
+
+  const baseCvKey = ['opencode', connection.serverUrl, connection.token, 'base-cv', directory]
+  const baseCv = useQuery({
+    queryKey: baseCvKey,
+    queryFn: () => readWorkspaceFile(client, directory, BASE_CV),
+  })
+
+  // Saves the file and its text, then has the agent structure it, in the conversation that asked for it or the
+  // general chat.
+  const importCv = useMutation({
+    mutationFn: async ({ file, sessionID: target }: { file: File; sessionID: string | null }) => {
+      const { type, text } = await extractCvText(file)
+      const source = baseCvSource(type)
+      await writeWorkspaceFile(client, directory, source, await file.arrayBuffer())
+      await writeWorkspaceFile(client, directory, BASE_CV_TEXT, `${text}\n`)
+      let id = target ? await holdChat(target) : null
+      if (!id) {
+        id = await generalChat()
+        setView({ kind: 'general' })
+      }
+      await runCommand(client, id, 'import-cv', source)
+    },
+  })
+
+  // Saves the approved CV, keeps the one it replaces, and tells the agent, which carries on with what it was doing.
+  const approveCv = useMutation({
+    mutationFn: async ({
+      markdown,
+      sessionID: target,
+    }: {
+      markdown: string
+      sessionID: string
+    }) => {
+      const content = `${markdown.trimEnd()}\n`
+      const current = await readWorkspaceFile(client, directory, BASE_CV)
+      if (current !== null && current.trim() !== markdown.trim())
+        await writeWorkspaceFile(client, directory, baseCvHistory(new Date()), current)
+      await writeWorkspaceFile(client, directory, BASE_CV, content)
+      queryClient.setQueryData(baseCvKey, content)
+      await runCommand(client, target, 'base-cv-approved', '')
+    },
+  })
+  const cvError = importCv.error ?? approveCv.error
+  const cv: CvActions = {
+    baseCv: baseCv.isSuccess ? baseCv.data : undefined,
+    busy: importCv.isPending || approveCv.isPending,
+    onImport: (file) => importCv.mutate({ file, sessionID }),
+    onApprove: (markdown) => {
+      if (sessionID) approveCv.mutate({ markdown, sessionID })
+    },
+  }
+
   const analyze = useMutation({
     mutationFn: async (tabId: number) => {
       const reading = await readTab(tabId)
@@ -149,13 +243,8 @@ export function JobSearch({
         sessionID: existing?.sessionID ?? null,
         createdAt: existing?.createdAt ?? now.toISOString(),
       }
-      // The chat must be held before the command runs, or the first events of its answer would be lost.
-      const chat: ChatState | null = record.sessionID
-        ? (chats[record.sessionID] ?? (await loadChat(client, record.sessionID)))
-        : null
-      if (chat) dispatch({ type: 'set', chat })
       const id =
-        chat?.sessionID ??
+        (record.sessionID ? await holdChat(record.sessionID) : null) ??
         (await startChat([reading.title, reading.company].filter(Boolean).join(' · ')))
       await saveApplication({ ...record, sessionID: id })
       setView({ kind: 'application', key: record.key })
@@ -204,10 +293,20 @@ export function JobSearch({
         ) : (
           <>
             <h2 className="font-medium">{i18n.t('chat.general')}</h2>
-            <Button
+            <CvFileButton
               variant="ghost"
               size="icon-sm"
               className="ml-auto"
+              disabled={cv.busy}
+              aria-label={baseCv.data ? i18n.t('cv.replace') : i18n.t('cv.import')}
+              title={baseCv.data ? i18n.t('cv.replace') : i18n.t('cv.import')}
+              onFile={(file) => importCv.mutate({ file, sessionID: null })}
+            >
+              <FileUserIcon />
+            </CvFileButton>
+            <Button
+              variant="ghost"
+              size="icon-sm"
               aria-label={i18n.t('chat.newChat')}
               title={i18n.t('chat.newChat')}
               onClick={() => void chatSessionItem.setValue(null)}
@@ -218,8 +317,38 @@ export function JobSearch({
         )}
       </div>
 
+      {cvError &&
+        (cvError instanceof CvFileError ? (
+          <Notice variant="destructive">
+            <p>{cvFileErrorMessage(cvError)}</p>
+          </Notice>
+        ) : (
+          <ConnectionError
+            error={cvError}
+            serverUrl={connection.serverUrl}
+            onRetry={() => {
+              importCv.reset()
+              approveCv.reset()
+            }}
+          />
+        ))}
+
       <ChatView
         key={view.kind === 'general' ? 'general' : view.key}
+        cv={cv}
+        emptyAction={
+          view.kind === 'general' &&
+          baseCv.data === null && (
+            <CvFileButton
+              size="sm"
+              disabled={cv.busy}
+              onFile={(file) => importCv.mutate({ file, sessionID: null })}
+            >
+              <FileUpIcon />
+              {i18n.t('cv.import')}
+            </CvFileButton>
+          )
+        }
         connection={connection}
         client={client}
         sessionID={sessionID}

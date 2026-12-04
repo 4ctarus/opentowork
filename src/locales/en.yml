@@ -67,6 +67,8 @@ chat:
   general: General chat
   commands:
     analyze: Evaluate this posting
+    importCv: Import my CV
+    baseCvApproved: I approved my base CV
 tools:
   pending: Pending
   running: Running
@@ -75,6 +77,8 @@ tools:
   input: Input
   output: Result
   showAnalysis: Job analysis
+  requestFile: File request
+  showBaseCv: Base CV
 permissions:
   asked: 'The agent asks to use "$1" on:'
   allowOnce: Allow once
@@ -126,3 +130,24 @@ page:
     notWebPage: Browsers keep this page out of reach of extensions.
     unreadable: This page could not be read.
     empty: This page has no text to read.
+cv:
+  file: CV file
+  import: Import your CV
+  replace: Replace your CV
+  requestTitle: The agent asks for your CV
+  requestAnswered: Answered.
+  dropHere: Drop your CV here
+  chooseFile: Choose a file
+  fileTypes: PDF, Word (.docx), Markdown or text. You can also paste it in the chat.
+  proposalLabel: Proposed base CV
+  proposalTitle: Your base CV
+  approved: Approved
+  notes: 'The agent notes:'
+  approve: Approve this CV
+  changesHint: To change something, tell the agent below.
+  saved: Saved as your base CV.
+  errors:
+    unsupported: opentowork reads CVs in PDF, Word (.docx), Markdown or text.
+    tooLarge: This file is over 10 MB.
+    noText: This file has no text, as with a scanned PDF. Paste your CV in the chat instead.
+    unreadable: This file could not be read. It may be damaged or protected.

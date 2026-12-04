@@ -1,6 +1,26 @@
 /** The agent the panel creates its sessions with, declared in the workspace's `opencode.jsonc`. */
 export const AGENT_ID = 'opentowork'
 
+/** The user's approved CV, which tailored CVs start from. Only the panel writes it, once the user approves it. */
+export const BASE_CV = 'profiles/main/base-cv.md'
+
+/** The text the panel extracted from the CV file the user imported, for the agent to structure. */
+export const BASE_CV_TEXT = 'profiles/main/base-cv.source.txt'
+
+/** The CV file the user imported, as it was. */
+export function baseCvSource(extension: string): string {
+  return `profiles/main/base-cv.source.${extension}`
+}
+
+/** Where the panel keeps a base CV the user replaced: `history/base-cv.2026-12-05T10-30-00Z.md`. */
+export function baseCvHistory(date: Date): string {
+  const stamp = date
+    .toISOString()
+    .replace(/\.\d+Z$/, 'Z')
+    .replaceAll(':', '-')
+  return `profiles/main/history/base-cv.${stamp}.md`
+}
+
 /** Where the files of a posting are, relative to the workspace: `applications/<folder>/`. */
 export function applicationPath(folder: string, file?: string): string {
   return file ? `applications/${folder}/${file}` : `applications/${folder}`
@@ -19,12 +39,32 @@ Evaluate the job posting in \`$ARGUMENTS/job.json\` for the user.
 
 1. Read the posting, the base CV \`profiles/main/base-cv.md\` and the search criteria \`profiles/main/criteria.md\`
    (it may not exist).
-2. If there is no base CV, ask the user to paste their CV in the chat, and stop there. When they do, evaluate the
-   posting with it, then offer to keep it as their base CV: save it, unchanged, to \`profiles/main/base-cv.md\` only if
-   they agree.
+2. If there is no base CV, call \`opentowork_request_file\` for it and end your answer. Once the user approves their
+   base CV, carry on with this evaluation.
 3. Call \`opentowork_show_analysis\` once, with every requirement of the posting as a criterion. A criterion is a
    deal-breaker when the posting makes it mandatory or the criteria file says so.
 4. Then answer in two or three sentences: the main reasons, and what to check before applying.`,
+  },
+  'import-cv': {
+    description: 'Structure the CV the user imported in the panel, and propose it as their base CV',
+    template: `/import-cv $ARGUMENTS
+
+The user imported their CV, \`$ARGUMENTS\`. The panel extracted its text to \`profiles/main/base-cv.source.txt\`.
+
+1. Read that text. Text extracted from a PDF may be out of order, or broken across lines and columns: rebuild the
+   reading order.
+2. Write the CV in Markdown: the name as a level-1 heading, then one level-2 heading per section (summary,
+   experience, education, skills, languages…), each position with its title, employer, place and dates. Keep every
+   fact in its words, in the CV's language: add nothing, leave nothing out, correct nothing.
+3. Call \`opentowork_show_base_cv\` with it, and with notes on what you could not read or were unsure of. The user
+   approves it in the panel, which saves it.`,
+  },
+  'base-cv-approved': {
+    description: 'Sent by the panel when the user approved their base CV',
+    template: `/base-cv-approved
+
+The user approved the CV you proposed; the panel saved it to \`profiles/main/base-cv.md\`. If you asked for it while
+doing something else, such as evaluating a posting, carry on with that now. Otherwise, confirm in one short sentence.`,
   },
 } as const
 
@@ -45,13 +85,18 @@ from opencode.
 - Never invent anything about the user: no skill, experience, figure, date or diploma that is not in their CV or that
   they have not told you. When something is missing, ask.
 - Work only with the files of this folder.
-- Never write \`job.json\` or \`analysis.json\`: the panel does.
+- Never write the base CV, \`job.json\` or \`analysis.json\`: the panel does. To change the base CV, propose it with
+  \`opentowork_show_base_cv\`.
 - Answer in the user's language. Keep answers short: the panel is narrow.
 - To ask the user something, write the question in your answer.
 
 ## Files
 
-- \`profiles/main/base-cv.md\`: the user's base CV, in Markdown.
+- \`profiles/main/base-cv.md\`: the user's base CV, in Markdown, as they approved it. If it does not exist, ask for it
+  with \`opentowork_request_file\`. If the user pastes their CV in the chat instead, structure it the way
+  \`/import-cv\` says and propose it with \`opentowork_show_base_cv\`.
+- \`profiles/main/base-cv.source.*\`: the CV file the user imported, and \`base-cv.source.txt\`, its text.
+- \`profiles/main/history/\`: the base CVs the user replaced.
 - \`profiles/main/criteria.md\`: the user's search criteria and deal-breakers (location, contract, salary, languages).
 - \`applications/<folder>/job.json\`: a job posting, as the panel read it from the page: its address (\`url\`), when
   it was read (\`readAt\`), the details the site published (\`title\`, \`company\`, \`location\`, \`salary\`…) and its
@@ -63,6 +108,8 @@ from opencode.
 
 The panel shows what these tools receive. Call them rather than writing the same content as text.
 
+- \`opentowork_request_file\`: asks the user for their CV. End your answer after calling it.
+- \`opentowork_show_base_cv\`: proposes the base CV for the user to approve. End your answer after calling it.
 - \`opentowork_show_analysis\`: the evaluation of a job posting. List every requirement of the posting as a criterion,
   with its status and the evidence from the CV or criteria. The panel computes the match score: never give a score
   yourself.
@@ -91,7 +138,22 @@ const OPENCODE_CONFIG = `// The opentowork extension wrote this file and replace
         { "action": "browser", "resource": "*", "effect": "deny" },
         { "action": "subagent", "resource": "*", "effect": "deny" },
         { "action": "skill", "resource": "*", "effect": "deny" },
-        { "action": "question", "resource": "*", "effect": "deny" }
+        { "action": "question", "resource": "*", "effect": "deny" },
+        // The agent's configuration and instructions: changing them would change its own rules.
+        { "action": "edit", "resource": "opencode.json*", "effect": "deny" },
+        { "action": "edit", "resource": "**/opencode.json*", "effect": "deny" },
+        { "action": "edit", "resource": "AGENTS.md", "effect": "deny" },
+        { "action": "edit", "resource": "**/AGENTS.md", "effect": "deny" },
+        { "action": "edit", "resource": "CLAUDE.md", "effect": "deny" },
+        { "action": "edit", "resource": "**/CLAUDE.md", "effect": "deny" },
+        { "action": "edit", "resource": ".opencode/**", "effect": "deny" },
+        { "action": "edit", "resource": "**/.opencode/**", "effect": "deny" },
+        // What the user approved, and what the panel read or computed.
+        { "action": "edit", "resource": "profiles/*/base-cv.md", "effect": "deny" },
+        { "action": "edit", "resource": "profiles/*/base-cv.source.*", "effect": "deny" },
+        { "action": "edit", "resource": "profiles/*/history/**", "effect": "deny" },
+        { "action": "edit", "resource": "applications/*/job.json", "effect": "deny" },
+        { "action": "edit", "resource": "applications/*/analysis.json", "effect": "deny" }
       ]
     }
   },

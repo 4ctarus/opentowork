@@ -1,6 +1,6 @@
 import { useMutation, useQuery } from '@tanstack/react-query'
 import { ArrowUpIcon, SparklesIcon, SquareIcon } from 'lucide-react'
-import { type Dispatch, useState } from 'react'
+import { type Dispatch, type ReactNode, useState } from 'react'
 
 import { i18n } from '#i18n'
 import {
@@ -14,14 +14,16 @@ import { Reasoning } from '@/components/ai-elements/reasoning'
 import { Tool, ToolContent, ToolHeader, ToolSection } from '@/components/ai-elements/tool'
 import { AnalysisCard } from '@/components/analysis-card'
 import { ConnectionError } from '@/components/connection-error'
+import { BaseCvCard, type CvActions, RequestFileCard } from '@/components/cv-cards'
 import { Notice } from '@/components/notice'
 import { Button } from '@/components/ui/button'
 import { Textarea } from '@/components/ui/textarea'
 import type { ChatsAction } from '@/lib/chat/chats'
 import { commandOfMessage } from '@/lib/chat/commands'
 import type { ChatMessage, ChatPart, ChatState } from '@/lib/chat/state'
-import { findDisplayTool } from '@/lib/display-tools'
+import { type DisplayToolName, findDisplayTool } from '@/lib/display-tools'
 import { showAnalysisInput } from '@/lib/display-tools/analysis'
+import { requestFileInput, showBaseCvInput } from '@/lib/display-tools/cv'
 import type { Connection, OpencodeClient } from '@/lib/opencode/client'
 import { interruptSession, loadChat, replyPermission, sendPrompt } from '@/lib/opencode/sessions'
 import type { CommandName } from '@/lib/workspace/templates'
@@ -30,18 +32,51 @@ function commandLabel(name: CommandName): string {
   switch (name) {
     case 'analyze':
       return i18n.t('chat.commands.analyze')
+    case 'import-cv':
+      return i18n.t('chat.commands.importCv')
+    case 'base-cv-approved':
+      return i18n.t('chat.commands.baseCvApproved')
   }
 }
 
-function ToolPart({ part }: { part: Extract<ChatPart, { type: 'tool' }> }) {
+function displayToolLabel(name: DisplayToolName): string {
+  switch (name) {
+    case 'show_analysis':
+      return i18n.t('tools.showAnalysis')
+    case 'request_file':
+      return i18n.t('tools.requestFile')
+    case 'show_base_cv':
+      return i18n.t('tools.showBaseCv')
+  }
+}
+
+/** A tool call: a display tool's card once its input is valid, otherwise what was called and what it returned. */
+function ToolPart({
+  part,
+  answered,
+  cv,
+}: {
+  part: Extract<ChatPart, { type: 'tool' }>
+  answered: boolean
+  cv: CvActions
+}) {
   const display = findDisplayTool(part.name)
-  if (display === 'show_analysis' && part.state === 'completed') {
-    const analysis = showAnalysisInput.safeParse(part.input)
-    if (analysis.success) return <AnalysisCard analysis={analysis.data} />
+  if (part.state === 'completed') {
+    if (display === 'show_analysis') {
+      const analysis = showAnalysisInput.safeParse(part.input)
+      if (analysis.success) return <AnalysisCard analysis={analysis.data} />
+    } else if (display === 'request_file') {
+      const request = requestFileInput.safeParse(part.input)
+      if (request.success)
+        return <RequestFileCard request={request.data} answered={answered} cv={cv} />
+    } else if (display === 'show_base_cv') {
+      const proposal = showBaseCvInput.safeParse(part.input)
+      if (proposal.success) return <BaseCvCard proposal={proposal.data} cv={cv} />
+    }
   }
   return (
     <Tool>
-      <ToolHeader title={display ? i18n.t('tools.showAnalysis') : part.name} state={part.state} />
+      <ToolHeader title={display ? displayToolLabel(display) : part.name} state={part.state} />
       <ToolContent>
         {part.input !== undefined && (
           <ToolSection title={i18n.t('tools.input')}>
@@ -59,7 +94,16 @@ function ToolPart({ part }: { part: Extract<ChatPart, { type: 'tool' }> }) {
   )
 }
 
-function ChatMessageView({ message }: { message: ChatMessage }) {
+function ChatMessageView({
+  message,
+  answered,
+  cv,
+}: {
+  message: ChatMessage
+  /** The user sent a message after this one. */
+  answered: boolean
+  cv: CvActions
+}) {
   if (message.parts.length === 0) return null
   if (message.role === 'user') {
     const text = message.parts.map((part) => (part.type === 'text' ? part.text : '')).join('')
@@ -98,7 +142,7 @@ function ChatMessageView({ message }: { message: ChatMessage }) {
                 </Reasoning>
               )
             case 'tool':
-              return <ToolPart key={part.id} part={part} />
+              return <ToolPart key={part.id} part={part} answered={answered} cv={cv} />
           }
         })}
       </MessageContent>
@@ -168,6 +212,8 @@ export function ChatView({
   dispatch,
   createSession,
   onSessionLost,
+  cv,
+  emptyAction,
 }: {
   connection: Connection
   client: OpencodeClient
@@ -178,6 +224,9 @@ export function ChatView({
   createSession: () => Promise<string>
   /** opencode no longer has the session. */
   onSessionLost: (sessionID: string) => void
+  cv: CvActions
+  /** Shown under the empty chat's text. */
+  emptyAction?: ReactNode
 }) {
   const [text, setText] = useState('')
 
@@ -215,6 +264,7 @@ export function ChatView({
   })
 
   const messages = chat?.messages ?? []
+  const lastUserMessage = messages.findLastIndex((message) => message.role === 'user')
   const running = chat?.running ?? false
   const streaming = messages.some((message) =>
     message.parts.some((part) => part.type !== 'tool' && part.streaming),
@@ -234,9 +284,18 @@ export function ChatView({
             <ConversationEmptyState
               title={i18n.t('chat.emptyTitle')}
               description={i18n.t('chat.emptyDescription')}
-            />
+            >
+              {emptyAction}
+            </ConversationEmptyState>
           ) : (
-            messages.map((message) => <ChatMessageView key={message.id} message={message} />)
+            messages.map((message, index) => (
+              <ChatMessageView
+                key={message.id}
+                message={message}
+                answered={index < lastUserMessage}
+                cv={cv}
+              />
+            ))
           )}
           {running && !streaming && (
             <p className="animate-pulse text-muted-foreground">{i18n.t('chat.working')}</p>
