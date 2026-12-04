@@ -1,0 +1,15 @@
+overrides:
+  vite@*: 'npm:@voidzero-dev/vite-plus-core@8.4.0'
+  vitest@*: '5.1.2'
+
+allowBuilds:
+  esbuild: true
+  spawn-sync: true
+
+peerDependencyRules:
+  allowAny:
+    - vite
+    - vitest
+  allowedVersions:
+    vite: '*'
+    vitest: '*'

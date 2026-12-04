@@ -1,0 +1,35 @@
+extName: opentowork
+extDescription: Analyze job postings, tailor your CV and apply, with your local opencode.
+pairing:
+  title: Connect to opencode
+  intro: opentowork works with the opencode installed on this computer. Pair it once.
+  step1: 'Run this command in a terminal:'
+  step2: 'Paste the link it prints. It works once, within 5 minutes.'
+  linkLabel: Pairing link
+  connect: Connect
+  connecting: Connecting…
+  errors:
+    invalidLink: This is not a link from opencode pair. It looks like http://127.0.0.1:…/auth/connect/…
+    notLocal: This link points to another computer. opentowork only connects to the opencode on this computer.
+    rejected: opencode refused this link. Links work once and expire after 5 minutes. Run opencode pair again.
+    unreachable: "Nothing answers at $1. Start opencode's service, then try again:"
+    unexpectedResponse: opencode gave an unexpected answer. Check that it is up to date.
+connected:
+  title: Connected to opencode
+  server: Server
+  version: Version
+  checking: Checking the connection…
+  unsupported: opencode $1 is too old. opentowork needs $2 or later. Update it, then reload this panel.
+  unauthorized: opencode no longer accepts this connection. Pair again.
+  unreachable: 'opencode does not answer at $1. Start its service, then retry:'
+  unexpectedResponse: opencode gave an unexpected answer. Check that it is up to date.
+  retry: Retry
+  pairAgain: Pair again
+  disconnect: Disconnect
+models:
+  label: Main model
+  hint: Used for the chat, the analyses, the CV and the cover letter. Only models that can call tools are listed.
+  loading: Loading models…
+  default: opencode's default ($1)
+  defaultUnavailable: opencode's default
+  none: 'No model that can call tools is available. Connect a provider in opencode, then retry:'

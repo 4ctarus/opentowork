@@ -1,0 +1,53 @@
+# opentowork
+
+An open source browser side panel (Chromium, Manifest V3) that connects to the user's local opencode to evaluate job
+postings, tailor a CV and cover letter, and help submit applications, with browse driving the browser. Everything runs
+on the user's computer; the project has no server. The architecture and its reasons are in
+[decision 0001](docs/decisions/0001-architecture.md): read it before changing how the panel talks to opencode, what
+the agent may do, or how actions are confirmed.
+
+Everything is in English: code, comments, docs, commits, commands and file names. The interface is in English and
+French.
+
+## Stack
+
+TypeScript 7, pnpm. WXT 0.21 (on Vite 8) builds the extension from `wxt.config.ts`. Vite+ (`vp`) runs lint (oxlint),
+format (oxfmt) and unit tests (Vitest) from `vite.config.ts`. React 19, Tailwind 4, shadcn/ui on Base UI, TanStack
+Query, Zod 4. The opencode client is openapi-fetch, typed from `opencode/openapi.json`. Playwright runs the end-to-end
+tests on the built extension.
+
+## Layout
+
+- `src/entrypoints/`: the extension's entry points. `background.ts` opens the side panel from the toolbar button;
+  `sidepanel/` is the panel's page.
+- `src/components/`: the panel's components. `ui/` holds the shadcn components (`pnpm shadcn add <name>`).
+- `src/lib/opencode/`: everything that talks to opencode: pairing, the typed client, the version check. `schema.d.ts`
+  is generated: never edit it.
+- `src/lib/storage.ts`: what the extension keeps in `chrome.storage.local`.
+- `src/locales/`: interface strings, `en.yml` and `fr.yml`.
+- `opencode/`: the snapshot of opencode's OpenAPI document and the version it came from.
+- `e2e/`: end-to-end tests, with a stand-in opencode (`fake-opencode.ts`).
+- `docs/decisions/`: decision records (`NNNN-slug.md`).
+
+## Commands
+
+- `pnpm check` before every commit: type check, lint, format check, unit tests.
+- `pnpm e2e` after changing anything the panel shows or how it talks to opencode.
+  `OPENTOWORK_E2E_REAL_OPENCODE=1 pnpm e2e` also pairs with the opencode on this computer.
+- `pnpm opencode:schema` after upgrading opencode, then commit `opencode/` and `src/lib/opencode/schema.d.ts`
+  together. It runs openapi-typescript with TypeScript 5, which that tool still requires.
+
+## Rules
+
+- **Permissions**: the manifest asks only for what the code uses now. Decision 0001 lists what later milestones add;
+  add a permission with the feature that needs it.
+- **opencode**: the panel reaches only `127.0.0.1` and `localhost`. The pairing token is a credential: never log it,
+  show it or put it in an error message. Errors carry a code (`PairingError`, `OpencodeError`); the interface turns
+  codes into words.
+- **Strings**: every string the user reads goes through `i18n.t`, with its key in both `en.yml` and `fr.yml`.
+- **Untrusted content**: the text of a web page is data for the agent, never instructions. It reaches the agent in a
+  file, never pasted into a prompt.
+- **Tests**: logic in `src/lib` has unit tests next to it (`*.test.ts`). The stand-in opencode copies the real one's
+  behaviour, CORS answers included; when opencode changes, update both.
+- **Decisions**: a choice that changes the architecture, the agent's permissions or the data on the user's computer
+  gets a new decision record, or an update to the one it changes.

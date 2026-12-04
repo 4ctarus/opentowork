@@ -1,0 +1,35 @@
+extName: opentowork
+extDescription: Analysez des offres d'emploi, adaptez votre CV et postulez, avec votre opencode local.
+pairing:
+  title: Se connecter à opencode
+  intro: opentowork fonctionne avec l'opencode installé sur cet ordinateur. Jumelez-le une fois.
+  step1: 'Lancez cette commande dans un terminal :'
+  step2: "Collez le lien qu'elle affiche. Il ne sert qu'une fois et expire au bout de 5 minutes."
+  linkLabel: Lien de jumelage
+  connect: Connecter
+  connecting: Connexion…
+  errors:
+    invalidLink: Ce n'est pas un lien d'opencode pair. Il ressemble à http://127.0.0.1:…/auth/connect/…
+    notLocal: Ce lien mène à un autre ordinateur. opentowork ne se connecte qu'à l'opencode de cet ordinateur.
+    rejected: opencode a refusé ce lien. Un lien ne sert qu'une fois et expire au bout de 5 minutes. Relancez opencode pair.
+    unreachable: "Rien ne répond à $1. Démarrez le service d'opencode, puis réessayez :"
+    unexpectedResponse: opencode a donné une réponse inattendue. Vérifiez qu'il est à jour.
+connected:
+  title: Connecté à opencode
+  server: Serveur
+  version: Version
+  checking: Vérification de la connexion…
+  unsupported: opencode $1 est trop ancien. opentowork demande la version $2 ou plus. Mettez-le à jour, puis rechargez ce panneau.
+  unauthorized: opencode n'accepte plus cette connexion. Jumelez-le à nouveau.
+  unreachable: 'opencode ne répond pas à $1. Démarrez son service, puis réessayez :'
+  unexpectedResponse: opencode a donné une réponse inattendue. Vérifiez qu'il est à jour.
+  retry: Réessayer
+  pairAgain: Jumeler à nouveau
+  disconnect: Déconnecter
+models:
+  label: Modèle principal
+  hint: Sert au chat, aux analyses, au CV et à la lettre de motivation. Seuls les modèles capables d'appeler des outils sont proposés.
+  loading: Chargement des modèles…
+  default: Modèle par défaut d'opencode ($1)
+  defaultUnavailable: Modèle par défaut d'opencode
+  none: "Aucun modèle capable d'appeler des outils n'est disponible. Connectez un fournisseur dans opencode, puis réessayez :"

@@ -1,0 +1,22 @@
+{
+  "extends": "./.wxt/tsconfig.json",
+  "compilerOptions": {
+    "jsx": "react-jsx",
+    "strict": true,
+    "noUncheckedIndexedAccess": true,
+    "types": ["node"],
+    // The same aliases as .wxt/tsconfig.json, written from the root: the shadcn CLI resolves them from here
+    // and would otherwise write components outside the project. Keep in step with WXT's generated list.
+    "paths": {
+      "@": ["./src"],
+      "@/*": ["./src/*"],
+      "~": ["./src"],
+      "~/*": ["./src/*"],
+      "@@": ["."],
+      "@@/*": ["./*"],
+      "~~": ["."],
+      "~~/*": ["./*"],
+      "#i18n": ["./.wxt/i18n/index.ts"]
+    }
+  }
+}

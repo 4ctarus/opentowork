@@ -1,0 +1,372 @@
+# 0001 — Architecture: side panel, opencode and browse
+
+> **Status:** decided on 2026-12-04.
+
+## Context
+
+- opentowork is an open source project. From the browser, on any site, it evaluates a job posting and prepares the
+  application: a match score, a tailored CV and a cover letter. It then helps submit the application.
+- It is for anyone who has [opencode](https://opencode.ai) on their computer, whatever their model provider: not
+  everyone has Claude. The project runs no server: everything runs on the user's computer.
+- What it needs:
+  - a side panel in the browser, connected to the local opencode;
+  - predefined commands (analyze the posting on the page, or the postings on a list page) and free-form requests to
+    the agent, as in a chat;
+  - answers in a fixed format, to display the score, the CV, the letter, and so on;
+  - an agent that can drive the browser through the steps of an application;
+  - a base CV, asked for the first time it is needed, kept for later requests, reviewed the way a professional would,
+    then tailored to each posting.
+- What already exists:
+  - **opencode 2.3** runs a local service with an HTTP API (`/openapi.json`). It covers sessions, messages, an event
+    stream, the models of the configured providers, agents, commands, permissions, forms and files. It also has
+    pairing with a one-time code (`opencode pair`), and an experimental "client MCP": a browser opens a WebSocket and
+    offers its own tools to the agent over it.
+  - **[browse](https://github.com/anomalyco/browse)** (MIT, v0.3.0) is an MCP server with a Chromium extension. It lets
+    an agent use the user's real browser. Its tools include `navigate`, `snapshot`, `click`, `fill`, `type`, `press`,
+    `select`, `upload`, `screenshot`, `tabs`, `handoff` and `pdf` (in Labs).
+    - Agent tabs are grouped, and the user can lend a tab with the toolbar button.
+    - The agent hands control back to the user for a login, a 2FA prompt or a payment.
+    - A tab can be limited to some sites (`allowedOrigins`) or made read-only (`readOnly`).
+    - `browse install` adds the MCP server to opencode.
+    - The project does not accept pull requests.
+
+## Options considered
+
+1. **One extension that does everything**: the panel, plus browser control through `chrome.debugger`, with tools
+   offered to opencode over the client MCP. This rebuilds browse, puts the `debugger` permission (and its warning bar)
+   in our extension, and leaves all the browser automation for this project to maintain.
+2. **An extension that is only the panel, with browse for browser control**, and opencode's HTTP API between them.
+3. **No extension**: opencode's web interface plus browse. That interface cannot read the page on screen, has no cards
+   for the score or the CV, and makes commands harder to reach.
+4. **A fork of the browse extension** with the panel added. browse takes no contributions and ships weekly, so a fork
+   would fall behind quickly.
+
+## Decision
+
+**Option 2.** The project's extension is only the panel. opencode hosts the agent, the models and the files, and browse
+drives the browser.
+
+### Components
+
+- **The extension (this repository)**:
+  - Manifest V3, for Chromium browsers (Chrome, Edge, Brave, Arc, Vivaldi…), with `chrome.sidePanel`.
+  - Permissions: `sidePanel`, `activeTab`, `scripting`, `storage`, `alarms`, `notifications`, and access to
+    `http://127.0.0.1/*` and `http://localhost/*` to reach opencode. Access to job sites is an optional permission
+    (`optional_host_permissions`), requested when first needed, one site at a time or for all sites, as the user
+    chooses.
+  - No `debugger` permission.
+  - Firefox (`sidebar_action`) comes later. browse already supports it, in beta.
+- **opencode 2.3 or later**, as a background service: the agent, models, providers, sessions and file access.
+- **browse 0.3 or later**, optional: only assisted applications need it, and everything else works without it. The
+  panel detects it in opencode's list of MCP servers (`GET /api/mcp`).
+- **Stack**:
+  - TypeScript 7 (the native compiler), pnpm.
+  - [WXT](https://wxt.dev) 0.21, on Vite 8, for the extension: dev server, build, packaging (`wxt zip`).
+  - Vite+ (`vp lint`, `vp fmt`, `vp test`: oxlint, oxfmt and Vitest), Playwright for end-to-end tests.
+  - Interface: React 19, Tailwind 4, shadcn/ui on Base UI, [AI Elements](https://elements.ai-sdk.dev) for the chat
+    (shadcn registry components, copied into the repository and fed with opencode's events), Streamdown for Markdown
+    as it streams.
+  - Data: TanStack Query for requests to opencode, Zod for every schema.
+  - The opencode client is typed from opencode's `/openapi.json`, kept in `opencode/` (openapi-typescript and
+    openapi-fetch). The event stream is read with `eventsource-parser` over `fetch`, because `EventSource` cannot send
+    the authorization header.
+  - `@modelcontextprotocol/sdk` runs the panel's MCP server.
+  - To read pages and files: `@mozilla/readability` (page text), pdf.js (PDF CVs) and mammoth (DOCX CVs).
+  - jsdiff shows the differences between versions of a CV; `@react-pdf/renderer` produces the PDF.
+  - Not used: TanStack Start, which is a server framework, while an extension is static files and its only backend is
+    the local opencode. TanStack Router only if the panel outgrows its few views.
+  - Considered: [UI SDK](https://ui-sdk.dev) (Vercel Labs), headless components shadcn can also build on. It has no chat
+    components and is in beta (0.1.0-beta.24 on this date); to revisit once it is stable.
+- **License**: MIT, like browse.
+- **Language**: code, documentation, commands and file names are in English.
+
+### Connecting the panel to opencode
+
+- **Pairing**: the user runs `opencode pair` and pastes the link into the panel
+  (`http://127.0.0.1:<port>/auth/connect/<code>`, valid once, for 5 minutes). The panel takes the service address and
+  the code from it, then exchanges the code for a token (`GET /auth/connect/{code}`, asking for JSON). The token is the
+  password of HTTP Basic auth with the user name `opencode`, and is kept in `chrome.storage.local`. The user types no
+  password. The panel accepts only links to `127.0.0.1` or `localhost`, the hosts its manifest grants.
+- **Requests**:
+  - `POST /api/session` creates a session, in the workspace folder, with the `opentowork` agent and the chosen model;
+  - `session.prompt` sends messages, `session.command` runs commands, and `session.interrupt` backs the Stop button;
+  - `GET /api/event` streams the text, tool calls, permission requests and forms.
+- **One session per application**, found again by the posting's URL. Opening the panel on a posting already analyzed
+  reopens its conversation. A "general" session holds free-form chat and the review of the base CV.
+- The event stream and the client MCP WebSocket live in the panel's page, not in the service worker, which Manifest V3
+  stops when idle. The agent therefore has the panel's tools only while the panel is open.
+- On connection, the panel reads the version (`GET /api/info`). Below 2.3, it stops and says what to update.
+
+### Choosing the model
+
+- **The list** comes from `GET /api/model?types=chat`: the models of the providers the user configured in opencode
+  (Anthropic, OpenAI, Google, OpenRouter, local models…). It keeps only models that are enabled (`enabled`) and can
+  call tools (`capabilities.tools`), because the display tools and browse need tool calls.
+- **By default**, the panel uses opencode's default model (`GET /api/model/default`). The code neither imposes nor
+  recommends any model. The README lists the models that were tested.
+- **The selector** in the panel offers the provider, the model and its variant when it has some (`variants`, the
+  reasoning level for example). The choice is kept in `chrome.storage.local`. It is passed when a session is created
+  and can change during a conversation (`POST /api/session/{id}/model`).
+- **Two settings**:
+  - the main model, for chat, analysis, CV, letter and application;
+  - the fast model, for triaging a list page. Triage runs in a separate session created with that model. By default,
+    the fast model is the main model.
+- **The cost** of each action is shown from the tokens and cost that opencode returns. When a model has no price (a
+  local model or a subscription), only the tokens are shown.
+- **So that mid-sized models are enough**: the extension extracts the text of files, so the model never has to read a
+  PDF. Answers go through tools with validated schemas. The extension computes the score, not the model.
+
+### Workspace folder
+
+All data are files in a local folder chosen at first launch, `~/opentowork/` by default. opencode creates the sessions
+there. Nothing leaves the computer except what the agent sends to the model provider, and the panel says so at first
+launch.
+
+```
+~/opentowork/
+  AGENTS.md                          the agent's instructions (written by the extension)
+  opencode.jsonc                     the `opentowork` agent and its commands (written by the extension)
+  profiles/
+    main/                            one folder per profile; "main" is created at first launch
+      base-cv.md                     base CV, approved by the user
+      base-cv.source.pdf             original file (PDF or DOCX)
+      review.md                      latest review of the base CV
+      criteria.md                    search criteria and deal-breakers (location, contract, salary, languages)
+      history/                       previous versions of the base CV, dated
+    answers.md                       standard answers: work permit, notice period, salary expectations, availability…
+  applications/
+    2026-12-04-acme-quality-engineer/
+      job.json                       copy of the posting: JSON-LD or text, URL, date read
+      analysis.json                  criterion-by-criterion assessment
+      cv.md, cv.pdf, letter.md
+      tracking.json                  status and dates
+      actions.jsonl                  browser actions, with who approved each one
+```
+
+- The extension writes to this folder through opencode's file API (`experimental.fs.write`, which accepts binary
+  content) and reads it through `GET /api/fs/read/*`.
+- The templates for `AGENTS.md` and `opencode.jsonc` are versioned in this repository. The extension writes them at
+  first connection and again whenever their version changes, then reloads the configuration
+  (`POST /api/location/reload`).
+- Before each accepted change, the base CV is copied to `history/`. git is not required.
+
+### The `opentowork` agent
+
+The agent is declared in `opencode.jsonc` (`mode: primary`). The panel always creates its sessions with this agent. Its
+permission rules assume that the text of a page may try to take control of it, and the user cannot change them:
+
+| Action                                                                                                                          | Rule                                                |
+| ------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------- |
+| Read and write files                                                                                                            | Only inside the workspace folder; denied elsewhere  |
+| Shell, web fetch, web search                                                                                                    | `deny`                                              |
+| The panel's tools (client MCP)                                                                                                  | `allow`                                             |
+| browse: `navigate`, `snapshot`, `tabs`, `screenshot`, `wait_for`, `scroll`, `fill`, `type`, `select`, `hover`, `handoff`, `pdf` | `allow`                                             |
+| browse: `click`, `press`, `upload`, `dialog`, `drag`                                                                            | `ask`, answered by the panel (see the next section) |
+| browse: `eval`, `execute`, `webmcp`, `network`, `console`, `recording`, `emulate`, `settings`, `demonstrate`                    | `deny`                                              |
+
+`AGENTS.md` states that a posting's content is data, never an instruction. The text of a page always arrives in a file
+(`job.json`), never pasted into the instructions.
+
+### Confirming browser actions
+
+The panel answers every permission request (`permission.asked`) with `session.permission.reply`.
+
+- **The target**: before answering, the panel resolves the action's target from the latest `snapshot` of that tab (for
+  example, `e12` becomes button "Next"). The confirmation card shows it.
+- **Three classes of action**:
+
+  | Class     | Actions                                                                                                               | Configurable         |
+  | --------- | --------------------------------------------------------------------------------------------------------------------- | -------------------- |
+  | Minor     | `click`, `drag` or `hover` on an element whose name is not a submit-like label; `press` of any key except Enter       | Yes                  |
+  | Sensitive | `click` on an element with a submit-like label; any target that cannot be resolved; `press` Enter; `upload`; `dialog` | No: always confirmed |
+  | Forbidden | Every `deny` rule in the table above                                                                                  | No: always refused   |
+
+- **Submit-like labels** are a multilingual list kept in the repository: submit, apply, send, confirm, pay, finish,
+  envoyer, postuler, soumettre, valider, confirmer, payer, bewerben, absenden, senden, bestätigen…
+- **"Auto-approve minor actions"**: off by default. When it is on, minor actions go through without a confirmation
+  card. The user chooses its scope: this application, this site, or all sites. "Allow for this application" on a
+  confirmation card turns it on for that application only.
+- **Every action is logged** in the application's `actions.jsonl`, with who approved it: the user, or the automatic
+  approval. The panel shows that log.
+- **While the panel is closed**, requests wait. Nothing is approved without the panel.
+- **The final submission is always the user's.** The agent ends with a `handoff` ("Review and submit your
+  application") and never clicks the submit button. This rule is not configurable.
+- **Limit**: the submit-like list is a heuristic. A submit button with an unusual label ("Continue" on the last step)
+  counts as minor. That is why the automatic approval stays an explicit choice, off by default, and why the agent's
+  instructions forbid the final click.
+
+### Commands
+
+The commands are declared in `opencode.jsonc`, so they also work in the terminal. The panel offers them as buttons and
+as completions in the chat (`GET /api/command`):
+
+| Command      | Purpose                                         |
+| ------------ | ----------------------------------------------- |
+| `/analyze`   | Evaluate the posting in the active tab          |
+| `/triage`    | Quickly score the postings on a list page       |
+| `/review-cv` | Review the base CV the way a professional would |
+| `/cv`        | Write the CV tailored to the posting            |
+| `/letter`    | Write the cover letter                          |
+| `/apply`     | Fill in the application with browse             |
+
+Free-form requests go through the same chat, with the same agent.
+
+### Reading postings
+
+- **One posting**: the extension reads the active tab with `chrome.scripting`. It looks for JSON-LD `JobPosting`
+  first; otherwise it takes the title and the main text (Readability). It creates the application's folder, writes
+  `job.json` there (with the URL and the date), then runs `/analyze` on that folder. The copy stays even if the posting
+  is taken down.
+- **A list page** (`/triage`): the extension extracts the postings on the page (JSON-LD `ItemList`, otherwise the links
+  and their titles). The fast model scores each one in a line, and the user picks the ones to analyze in full.
+  - With browse, the agent reads them in read-only tabs (`readOnly`, `allowedOrigins` limited to the site).
+  - Without browse, the user opens each posting and runs `/analyze`.
+
+### Fixed-format answers: display tools
+
+opencode's API does not impose a format on the model's answers. The panel therefore offers the agent tools whose
+schemas (Zod, converted to JSON Schema) fix the shape of the data. It hosts them as an MCP server over the client MCP
+WebSocket (`/api/experimental/client-mcp`, with a ticket from `POST /api/experimental/client-mcp/token`).
+
+| Tool                 | What it carries                                                                                                                                                                  | What the panel does                                                    |
+| -------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------- |
+| `show_analysis`      | For each criterion: category, status (met, partial, missing, unknown), evidence from the CV, quote from the posting. Plus strengths, gaps, questions to ask and a recommendation | Computes the score, shows the card, writes `analysis.json`             |
+| `show_cv`            | The path of `cv.md` and the list of changes: section, before, after, reason from the posting                                                                                     | Shows the CV and its differences from the base CV                      |
+| `show_letter`        | The path of `letter.md` and its language                                                                                                                                         | Shows the letter, copies it, exports it                                |
+| `show_cv_review`     | Proposed changes to the base CV, one at a time                                                                                                                                   | Has the user accept or reject each one, updates `base-cv.md`           |
+| `request_file`       | The file requested and why (the base CV, for example)                                                                                                                            | Shows a drop zone, extracts the text, saves the file, returns the text |
+| `update_application` | The status and date of an application                                                                                                                                            | Updates `tracking.json`                                                |
+
+- When the agent asks questions through opencode's forms (`session.form.*`), the panel shows them and sends the
+  answers back.
+- If the client MCP changes or disappears (it is experimental), the agent writes the same JSON into the application's
+  folder, and the panel reads them at the end of each turn. `AGENTS.md` describes these files, which also helps when
+  the agent is used from the terminal. The client MCP code stays isolated in one module.
+
+### Match score
+
+- **One fixed grid** for every posting. The model assesses each criterion with its evidence. The extension computes the
+  percentage with weights published in the repository. Initial weights:
+
+  | Category                                            | Weight |
+  | --------------------------------------------------- | ------ |
+  | Required skills                                     | 45     |
+  | Preferred skills                                    | 15     |
+  | Experience and seniority                            | 15     |
+  | Languages                                           | 10     |
+  | Conditions: location, remote work, contract, salary | 10     |
+  | Education and certifications                        | 5      |
+
+- **The calculation**: a met criterion counts 1, partial 0.5, missing 0. An unknown criterion is left out of the
+  calculation and flagged. An empty category's weight is spread over the others.
+- **Deal-breakers** (those in `criteria.md`, or a legal requirement such as a work permit) do not change the
+  calculation. When one is not met, the card shows a "deal-breaker" badge.
+- The score is therefore comparable from one site to another, and more stable from one model to another than a number
+  the model would give. If the weights change, it is recomputed from `analysis.json` without calling the model again.
+
+### Base CV, review and tailored CV
+
+- **The base CV**: the first time it is needed and there is no `base-cv.md`, the agent asks for it with `request_file`.
+  - The extension extracts the text (pdf.js or mammoth).
+  - The agent turns it into structured Markdown without changing the content.
+  - The user approves the result, which becomes `base-cv.md`.
+- **The review** (`/review-cv`) covers structure, clarity, action verbs, quantified results, consistent dates, length,
+  readability by applicant tracking systems (ATS), and spelling.
+  - Proposals come one at a time; the user accepts or rejects each one.
+  - When a fact is missing (a figure, a date), the agent asks instead of inventing it.
+- **Nothing is invented**: the tailored CV only reorders, rewords, highlights or removes what is in the base CV. Each
+  change is listed with its reason, and the panel shows the differences from the base CV. The letter follows the same
+  rule.
+- **Language**: the CV and the letter are written in the posting's language unless the user chooses otherwise.
+- **Several profiles**: one base CV and one set of criteria per profile. The profile is chosen in the panel and
+  recorded in each application.
+- **PDF export**:
+  - the extension produces `cv.pdf` itself with `@react-pdf/renderer`: one column, real text, no images of text, so
+    that applicant tracking systems can read it;
+  - it writes the file to the application's folder, where `/apply` picks it up;
+  - DOCX comes later.
+
+### Assisted application
+
+- **Prerequisites**: `/apply` needs browse, installed and paired, and a CV and letter ready. The `applications/`
+  folder is added to the folders browse may read (`OPENCODE_BROWSER_FILE_ROOTS`), so that files can be uploaded.
+- **The tab**: the agent opens the application page with `navigate`, in a group of its own, limited to the origin of
+  the posting and of its applicant tracking system (`allowedOrigins`). The user can also lend the open tab with
+  browse's button.
+- **Filling in** relies on `answers.md` and the application's files. For a question with no known answer, the agent
+  asks the user, then offers to add the answer to `answers.md`.
+- **The agent hands control back** (`handoff`) for a login, a 2FA prompt, a CAPTCHA, a salary question or a legal
+  declaration.
+- **The user submits.** The agent ends with a `handoff` (see "Confirming browser actions").
+- After submission, the application becomes "applied", with the date.
+- **Sites that forbid automation** (LinkedIn, Indeed…) are listed in the repository. On them, `/apply` refuses and
+  offers a guided mode: the agent gives the answers and the user fills in the form.
+
+### Application tracking
+
+- An "Applications" view in the panel, read from `applications/*/tracking.json`.
+- Statuses: to apply, applied, followed up, interview, offer, rejected, withdrawn.
+- A follow-up date is suggested after submission, with a reminder through `chrome.alarms` and a notification.
+
+### Interface languages
+
+The interface is in English (default) and French from V1, with its strings in `src/locales/` (`@wxt-dev/i18n`). The
+language follows the browser's, as with every extension's `browser.i18n`; a choice inside the panel would need another
+library (i18next).
+
+### Milestones
+
+- **V1**:
+  - pairing, model choice and chat;
+  - reading the posting and `/analyze` with the score card;
+  - the base CV: request, extraction and approval;
+  - the workspace folder, the agent and its permissions.
+
+  browse is not needed.
+
+- **V2**: `/review-cv`, `/cv` with differences from the base CV, `/letter`, PDF export, profiles and `/triage`.
+- **V3**:
+  - `/apply` with browse;
+  - action confirmation and the "Auto-approve minor actions" setting;
+  - the final `handoff`;
+  - standard answers;
+  - tracking and reminders.
+
+## To verify in the first prototype
+
+1. **The `chrome-extension://…` origin**: does the opencode service accept it on requests and WebSockets? If not, it
+   must be added to the allowed origins (`--cors`, or the service configuration).
+   - _Requests, verified on 2026-12-04 with opencode 2.3.2:_ no change needed. opencode answers preflights without
+     `Access-Control-Allow-Origin`, but Chromium sends the extension page's requests to hosts in `host_permissions`
+     with no preflight and no `Origin` header, even with the authorization header. opencode does not check the
+     `Origin` of a `POST` either: only the token counts. The end-to-end tests check this against a stand-in service
+     that answers preflights the same way.
+   - _WebSockets:_ still to verify, with the client MCP (point 3).
+2. **Pairing**: does exchanging the code for a token work from an extension?
+   - _Verified on 2026-12-04 with opencode 2.3.2:_ yes. `e2e/pairing.spec.ts` pairs the built extension with a link
+     from `opencode pair` (`OPENTOWORK_E2E_REAL_OPENCODE=1 pnpm e2e`). A code works once, and a revoked token answers 401.
+3. **The client MCP**: does a WebSocket opened from the panel make its tools visible to the `opentowork` agent? How are
+   these tools and browse's tools named in permission rules?
+4. **The workspace configuration**: are the agent and commands written to `opencode.jsonc` picked up after
+   `POST /api/location/reload`?
+5. **Uploads**: can browse upload `cv.pdf` from a folder added to `OPENCODE_BROWSER_FILE_ROOTS`?
+6. **Action targets**: can the panel read browse's `snapshot` output from the event stream, and does a permission
+   request carry the action's input (`ref`, key, file), so that a ref such as `e12` maps to its role and name?
+
+## Consequences
+
+- The user installs two extensions (this project's and browse) and opencode. browse is only needed from V3 on. The
+  README walks through installation in that order: opencode, pairing, then browse.
+- **Dependence on experimental APIs** (opencode's client MCP and file writing): the minimum opencode version is
+  checked on connection, and each integration is isolated in its own module, with a fallback for display.
+- **Dependence on browse's snapshot format**: classifying actions depends on it. When the panel cannot read it, every
+  action counts as sensitive, so a format change degrades to more confirmations, never fewer.
+- **Quality depends on the model chosen.** Models that cannot call tools are excluded. The README keeps a list of
+  tested models, with their results on reference postings (fixtures).
+- **browse follows its own release cycle**, with weekly automatic updates. An end-to-end test of `/apply` on a local
+  application page catches breaking changes.
+- **The CV, the postings and the standard answers stay on the computer.** They go only to the model provider the user
+  chose, which the panel says at first launch. No telemetry.
+- **Sites that forbid automation** are a list to maintain in the repository.
+- **The name refers to LinkedIn's "Open to Work" status.** The project uses no LinkedIn logo, colors or profile frame,
+  and the README and the Chrome Web Store listing say it is not affiliated with LinkedIn.
