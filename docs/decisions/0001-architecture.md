@@ -1,7 +1,9 @@
 # 0001 — Architecture: side panel, opencode and browse
 
 > **Status:** decided on 2026-12-04. Updated the same day after the first prototype: the display tools are an opencode
-> plugin rather than a client MCP server (see "Fixed-format answers: display tools" and "To verify").
+> plugin rather than a client MCP server (see "Fixed-format answers: display tools" and "To verify"). Updated on
+> 2026-12-05 with reading postings and `/analyze`: how the panel gets access to a tab, and what it keeps about each
+> posting (see "Components", "Reading postings" and "Connecting the panel to opencode").
 
 ## Context
 
@@ -53,9 +55,12 @@ drives the browser.
   - Manifest V3, for Chromium browsers (Chrome, Edge, Brave, Arc, Vivaldi…), with `chrome.sidePanel`.
   - Permissions: `sidePanel`, `activeTab`, `scripting`, `storage`, `alarms`, `notifications`, and access to
     `http://127.0.0.1/*` and `http://localhost/*` to reach opencode. The panel's content security policy loads no
-    remote image and connects only to those two hosts. Access to job sites is an optional permission
-    (`optional_host_permissions`), requested when first needed, one site at a time or for all sites, as the user
-    chooses.
+    remote image and connects only to those two hosts.
+  - **Access to job sites** comes two ways. Clicking the toolbar button on a tab lets the extension read that tab
+    (`activeTab`) until it leaves the page: the button opens the panel from `action.onClicked`, because opening it
+    with `openPanelOnActionClick` is reported not to grant `activeTab`. Or the user allows every site, from the panel
+    (`optional_host_permissions`, `http(s)://*/*`), when the panel may not read the tab. Allowing one site at a time
+    from the panel is not possible: without access, the browser hides the tab's address from the extension.
   - No `debugger` permission.
   - Firefox (`sidebar_action`) comes later. browse already supports it, in beta.
 - **opencode 2.3.2 or later**, as a background service: the agent, models, providers, sessions and file access.
@@ -96,6 +101,12 @@ drives the browser.
   - `GET /api/event` streams the text, tool calls, permission requests and forms.
 - **One session per application**, found again by the posting's URL. Opening the panel on a posting already analyzed
   reopens its conversation. A "general" session holds free-form chat and the review of the base CV.
+  - The panel keeps the list of applications in `chrome.storage.local`: for each posting, its address without
+    tracking parameters or fragment, its folder, its title and company, and its session. The conversation shown
+    follows the active tab: its posting's when it was analyzed, the general chat otherwise.
+  - One event stream serves every session. The panel holds the chats of the sessions it showed or started, so an
+    analysis running in the background is up to date when its tab comes back. When the stream reopens, it forgets them
+    and reads each one again from its history when shown.
 - The event stream lives in the panel's page, not in the service worker, which Manifest V3 stops when idle. It is read
   with `fetch` and only the event types the chat uses (`GET /api/event?types=…`). When it reopens, the panel reads the
   session's history and pending permission requests again (`GET /api/session/{id}/message` and `…/permission`), so it
@@ -232,12 +243,23 @@ as completions in the chat (`GET /api/command`):
 
 Free-form requests go through the same chat, with the same agent.
 
+opencode keeps the expanded template as the user's message. Each template starts with the line
+`/<command> <arguments>`, which tells the panel to show the command's name rather than its instructions.
+`/analyze` is the first; it takes the application's folder (`applications/<folder>`).
+
 ### Reading postings
 
 - **One posting**: the extension reads the active tab with `chrome.scripting`. It looks for JSON-LD `JobPosting`
   first; otherwise it takes the title and the main text (Readability). It creates the application's folder, writes
   `job.json` there (with the URL and the date), then runs `/analyze` on that folder. The copy stays even if the posting
   is taken down.
+  - The reading script (`src/entrypoints/read-posting.ts`) runs in the page's isolated world and returns plain data:
+    the posting's details from `JobPosting` (title, company, location, remote work, contract, dates, salary) and its
+    text, at most 30,000 characters. HTML is turned into text in an inert document. The panel validates the result
+    with a schema before writing it.
+  - The folder is named after the date, the company and the title (`2026-12-04-acme-senior-qa-engineer`), with a
+    number when another posting has that name. Analyzing the same posting again rewrites `job.json` in the same
+    folder and runs `/analyze` in the same conversation.
 - **A list page** (`/triage`): the extension extracts the postings on the page (JSON-LD `ItemList`, otherwise the links
   and their titles). The fast model scores each one in a line, and the user picks the ones to analyze in full.
   - With browse, the agent reads them in read-only tabs (`readOnly`, `allowedOrigins` limited to the site).
@@ -273,8 +295,9 @@ schemas (Zod) fix the shape of the data. They are an opencode plugin that the pa
 | `request_file`       | The file requested and why (the base CV, for example)                                                                                                                            | Shows a drop zone, extracts the text, saves the file, returns the text |
 | `update_application` | The status and date of an application                                                                                                                                            | Updates `tracking.json`                                                |
 
-`show_analysis` exists since the first prototype; it writes `analysis.json` once `/analyze` creates the application's
-folder. A tool that needs the user's answer (`request_file`, `show_cv_review`) cannot finish inside the plugin, which
+`show_analysis` exists since the first prototype. In an application's conversation, the panel writes its validated
+input to the folder's `analysis.json`, with the score it computed (percentage, number of unknown criteria, names of
+the unmet deal-breakers) and the weights it used. A tool that needs the user's answer (`request_file`, `show_cv_review`) cannot finish inside the plugin, which
 has no channel to the panel: it will rely on opencode's forms or on the next message.
 
 - When the agent asks questions through opencode's forms (`session.form.*`), the panel shows them and sends the
@@ -319,6 +342,8 @@ A blocked link or image leaves its text. The panel's content security policy blo
 ### Base CV, review and tailored CV
 
 - **The base CV**: the first time it is needed and there is no `base-cv.md`, the agent asks for it with `request_file`.
+  Until the panel offers `request_file`, `/analyze` asks the user to paste their CV in the chat, and saves it,
+  unchanged, only if they agree.
   - The extension extracts the text (pdf.js or mammoth).
   - The agent turns it into structured Markdown without changing the content.
   - The user approves the result, which becomes `base-cv.md`.
@@ -412,6 +437,10 @@ library (i18next).
    request carry the action's input (`ref`, key, file), so that a ref such as `e12` maps to its role and name? How are
    browse's tools named in permission rules?
 
+7. **The toolbar button and `activeTab`**: does opening the panel from `action.onClicked` let it read the tab? Not
+   verified: Playwright cannot click the toolbar button. The end-to-end tests read a site the extension already has
+   access to (`127.0.0.1`) and check the message shown without access.
+
 ## Consequences
 
 - The user installs two extensions (this project's and browse) and opencode. browse is only needed from V3 on. The
@@ -430,7 +459,8 @@ library (i18next).
 - **browse follows its own release cycle**, with weekly automatic updates. An end-to-end test of `/apply` on a local
   application page catches breaking changes.
 - **The CV, the postings and the standard answers stay on the computer.** They go only to the model provider the user
-  chose, which the panel says at first launch. No telemetry.
+  chose, which the panel says at first launch. No telemetry. Besides the workspace, the extension keeps the list of
+  analyzed postings (address, folder, title, company, session) in `chrome.storage.local`.
 - **Sites that forbid automation** are a list to maintain in the repository.
 - **The name refers to LinkedIn's "Open to Work" status.** The project uses no LinkedIn logo, colors or profile frame,
   and the README and the Chrome Web Store listing say it is not affiliated with LinkedIn.

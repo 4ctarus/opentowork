@@ -64,6 +64,9 @@ chat:
   scrollToBottom: Scroll to the latest message
   usage: $1 tokens
   usageWithCost: $1 tokens · $2
+  general: General chat
+  commands:
+    analyze: Evaluate this posting
 tools:
   pending: Pending
   running: Running
@@ -110,3 +113,16 @@ analysis:
     apply: Apply
     applyWithCaveats: Apply, with caveats
     skip: Skip
+page:
+  label: This tab
+  thisTab: This tab
+  notWebPage: Not a web page
+  analyze: Analyze this posting
+  analyzeAgain: Analyze again
+  reading: Reading the page…
+  allowAllSites: Allow on all sites
+  errors:
+    noAccess: opentowork may not read this tab yet. Click the opentowork button in the browser toolbar while on the posting to let it read that tab, or let it read every site.
+    notWebPage: Browsers keep this page out of reach of extensions.
+    unreadable: This page could not be read.
+    empty: This page has no text to read.

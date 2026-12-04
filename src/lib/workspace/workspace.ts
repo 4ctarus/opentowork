@@ -1,4 +1,5 @@
 import { call, OpencodeError, type OpencodeClient, send } from '../opencode/client'
+import { joinPath, writeWorkspaceFile } from './files'
 import { AGENT_ID, type WorkspaceTemplate } from './templates'
 
 export type WorkspaceErrorCode =
@@ -27,12 +28,6 @@ export async function defaultWorkspaceDirectory(client: OpencodeClient): Promise
   return joinPath(directory, 'opentowork')
 }
 
-export function joinPath(directory: string, relative: string): string {
-  const separator = directory.includes('\\') && !directory.includes('/') ? '\\' : '/'
-  const base = directory.replace(/[\\/]+$/, '')
-  return `${base}${separator}${relative.split('/').join(separator)}`
-}
-
 export interface PrepareOptions {
   /** How long to wait for opencode to load the files after writing them. */
   timeoutMs?: number
@@ -57,16 +52,8 @@ export async function prepareWorkspace(
   const state = () => workspaceState(client, directory, template).catch(staleOnBadAnswer)
   if ((await state()) === 'ready') return false
 
-  for (const file of template.files) {
-    await call(() =>
-      client.POST('/api/experimental/fs/write', {
-        params: { query: { path: joinPath(directory, file.path) } },
-        body: file.content as never,
-        bodySerializer: (body: string) => body,
-        headers: { 'Content-Type': 'application/octet-stream' },
-      }),
-    )
-  }
+  for (const file of template.files)
+    await writeWorkspaceFile(client, directory, file.path, file.content)
 
   const start = Date.now()
   let reloaded = false

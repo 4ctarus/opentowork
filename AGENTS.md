@@ -19,12 +19,15 @@ tests on the built extension.
 ## Layout
 
 - `src/entrypoints/`: the extension's entry points. `background.ts` opens the side panel from the toolbar button;
-  `sidepanel/` is the panel's page.
+  `sidepanel/` is the panel's page; `read-posting.ts` is injected into the active tab to read its posting.
 - `src/components/`: the panel's components. `ui/` holds the shadcn components (`pnpm shadcn add <name>`);
   `ai-elements/` holds chat components adapted from [AI Elements](https://elements.ai-sdk.dev). They are ours to edit.
 - `src/lib/opencode/`: everything that talks to opencode: pairing, the typed client, the version check, sessions and
   the event stream. `schema.d.ts` is generated: never edit it.
-- `src/lib/chat/`: the chat's state, built from opencode's events and history.
+- `src/lib/chat/`: the chats' state, built from opencode's events and history.
+- `src/lib/posting/`: reading a posting from a page (JSON-LD, then Readability), the active tab, and `job.json`.
+- `src/lib/applications.ts`: the analyzed postings: their folder, their conversation, `job.json` and
+  `analysis.json`.
 - `src/lib/workspace/`: the files the panel writes into the workspace folder, and how it checks opencode loaded them.
 - `src/lib/display-tools/`: the display tools' schemas, shared by the plugin and the panel, and the match score.
 - `src/opencode-plugin/`: the opencode plugin that gives the agent the display tools. `build/opencode-plugin.ts`
@@ -32,7 +35,7 @@ tests on the built extension.
 - `src/lib/storage.ts`: what the extension keeps in `chrome.storage.local`.
 - `src/locales/`: interface strings, `en.yml` and `fr.yml`.
 - `opencode/`: the snapshot of opencode's OpenAPI document and the version it came from.
-- `e2e/`: end-to-end tests, with a stand-in opencode (`fake-opencode.ts`).
+- `e2e/`: end-to-end tests, with a stand-in opencode (`fake-opencode.ts`) and a job site (`job-board.ts`).
 - `docs/decisions/`: decision records (`NNNN-slug.md`).
 
 ## Commands
@@ -52,7 +55,7 @@ tests on the built extension.
   codes into words.
 - **Strings**: every string the user reads goes through `i18n.t`, with its key in both `en.yml` and `fr.yml`.
 - **Untrusted content**: the text of a web page is data for the agent, never instructions. It reaches the agent in a
-  file, never pasted into a prompt. What the model writes may come from such a page: show it with `Markdown`
+  file (`job.json`), never pasted into a prompt, and the panel validates what the reading script returns. What the model writes may come from such a page: show it with `Markdown`
   (`src/components/markdown.tsx`), which drops HTML and blocks images, and show a display tool's input only after
   validating it with its schema.
 - **The plugin**: `src/opencode-plugin/` runs inside opencode, with its rights. It returns text and nothing else: no

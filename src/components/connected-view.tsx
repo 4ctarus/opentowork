@@ -1,12 +1,12 @@
 import { useQuery } from '@tanstack/react-query'
-import { SettingsIcon, SquarePenIcon } from 'lucide-react'
+import { SettingsIcon } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import pluginCode from 'virtual:opencode-plugin'
 
 import { i18n } from '#i18n'
-import { ChatView } from '@/components/chat-view'
 import { Command } from '@/components/command'
 import { ConnectionError } from '@/components/connection-error'
+import { JobSearch } from '@/components/job-search'
 import { ModelPicker } from '@/components/model-picker'
 import { Notice } from '@/components/notice'
 import { Badge } from '@/components/ui/badge'
@@ -16,7 +16,7 @@ import { WorkspaceSetup } from '@/components/workspace-setup'
 import type { Connection, OpencodeClient } from '@/lib/opencode/client'
 import { createOpencodeClient, getChatModels, getServerInfo } from '@/lib/opencode/client'
 import { isSupportedVersion, MIN_OPENCODE_VERSION } from '@/lib/opencode/version'
-import { chatSessionItem, connectionItem, mainModelItem, workspaceItem } from '@/lib/storage'
+import { connectionItem, mainModelItem, workspaceItem } from '@/lib/storage'
 import { useStorageItem } from '@/lib/use-storage-item'
 import { workspaceTemplate } from '@/lib/workspace/templates'
 import { prepareWorkspace, WorkspaceError } from '@/lib/workspace/workspace'
@@ -84,7 +84,7 @@ function Settings({
   )
 }
 
-/** Writes the workspace's files if needed, waits for opencode to load them, then shows the chat. */
+/** Writes the workspace's files if needed, waits for opencode to load them, then shows the job search. */
 function Workspace({
   connection,
   client,
@@ -137,7 +137,7 @@ function Workspace({
     )
   }
   if (model === undefined) return null
-  return <ChatView connection={connection} client={client} directory={directory} model={model} />
+  return <JobSearch connection={connection} client={client} directory={directory} model={model} />
 }
 
 export function ConnectedView({ connection }: { connection: Connection }) {
@@ -181,17 +181,6 @@ export function ConnectedView({ connection }: { connection: Connection }) {
         <h1 className="font-heading font-medium">{i18n.t('extName')}</h1>
         <Badge variant="secondary">{i18n.t('connected.badge')}</Badge>
         <div className="ml-auto flex gap-1">
-          {directory && (
-            <Button
-              variant="ghost"
-              size="icon-sm"
-              aria-label={i18n.t('chat.newChat')}
-              title={i18n.t('chat.newChat')}
-              onClick={() => void chatSessionItem.setValue(null)}
-            >
-              <SquarePenIcon />
-            </Button>
-          )}
           <Button
             variant={settingsOpen ? 'secondary' : 'ghost'}
             size="icon-sm"

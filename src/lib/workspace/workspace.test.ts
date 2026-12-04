@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 
 import { createOpencodeClient } from '../opencode/client'
 import { workspaceTemplate } from './templates'
-import { defaultWorkspaceDirectory, joinPath, prepareWorkspace } from './workspace'
+import { defaultWorkspaceDirectory, prepareWorkspace } from './workspace'
 
 const connection = { serverUrl: 'http://127.0.0.1:49374', token: 't0ken' }
 const directory = '/home/someone/opentowork'
@@ -67,17 +67,6 @@ describe('defaultWorkspaceDirectory', () => {
   it('suggests a folder in the one opencode starts in', async () => {
     const { client } = fakeOpencode()
     await expect(defaultWorkspaceDirectory(client)).resolves.toBe('/home/someone/opentowork')
-  })
-})
-
-describe('joinPath', () => {
-  it('follows the separator of the folder', () => {
-    expect(joinPath('/home/someone/', '.opencode/plugins/a.js')).toBe(
-      '/home/someone/.opencode/plugins/a.js',
-    )
-    expect(joinPath('C:\\Users\\someone', '.opencode/plugins/a.js')).toBe(
-      'C:\\Users\\someone\\.opencode\\plugins\\a.js',
-    )
   })
 })
 

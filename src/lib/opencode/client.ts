@@ -41,9 +41,9 @@ export class OpencodeError extends Error {
   }
 }
 
-type FetchResult<T> = { data?: T; error?: unknown; response: Response }
+export type FetchResult<T> = { data?: T; error?: unknown; response: Response }
 
-async function run<T>(request: () => Promise<FetchResult<T>>): Promise<FetchResult<T>> {
+export async function run<T>(request: () => Promise<FetchResult<T>>): Promise<FetchResult<T>> {
   let result: FetchResult<T>
   try {
     result = await request()

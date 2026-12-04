@@ -10,8 +10,11 @@ export default defineConfig({
     name: '__MSG_extName__',
     description: '__MSG_extDescription__',
     default_locale: 'en',
-    permissions: ['sidePanel', 'storage'],
+    // `activeTab` and `scripting` read the posting in the tab; sites are asked for when needed, all at once if the user
+    // chooses to (`ALL_SITES` in src/lib/posting/tab.ts).
+    permissions: ['sidePanel', 'storage', 'activeTab', 'scripting'],
     host_permissions: ['http://127.0.0.1/*', 'http://localhost/*'],
+    optional_host_permissions: ['https://*/*', 'http://*/*'],
     action: { default_title: '__MSG_extName__' },
     content_security_policy: {
       // The panel shows text the model wrote, which a web page may have steered: it loads no remote image, and

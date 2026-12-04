@@ -1,13 +1,25 @@
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 
+import type { Page } from '@playwright/test'
+
 import { type FakeOpencode, startFakeOpencode } from './fake-opencode'
 import { expect, test } from './fixtures'
+import { startJobBoard } from './job-board'
 import { pairWithRealOpencode, realOpencode } from './real-opencode'
 
 /** In the extension's page, where `page.evaluate` runs. */
 declare const chrome: typeof browser
+
+const BASE_CV = `# Jane Doe
+
+QA engineer, 6 years. Lyon, France.
+
+- Built and maintained Playwright and Cypress suites in TypeScript at two SaaS companies.
+- Set up CI test pipelines on GitHub Actions.
+- Languages: English (fluent), French (native).
+`
 
 const ANALYSIS_REQUEST = `Evaluate this job posting against my CV.
 
@@ -83,8 +95,153 @@ test.describe('chat with a stand-in opencode', () => {
   })
 })
 
+test.describe('analyzing the posting in the active tab, with a stand-in opencode', () => {
+  let opencode: FakeOpencode
+
+  test.beforeEach(async ({ page, panelUrl }) => {
+    opencode = await startFakeOpencode()
+    await page.goto(panelUrl)
+    await page.getByLabel('Pairing link').fill(opencode.pairingLink())
+    await page.getByRole('button', { name: 'Connect' }).click()
+    await page.getByRole('button', { name: 'Use this folder' }).click()
+    await expect(page.getByText('Ask anything about your job search')).toBeVisible()
+  })
+
+  test.afterEach(async () => {
+    await opencode.close()
+  })
+
+  test('reads the posting, analyzes it in its own conversation, and reopens it with its tab', async ({
+    context,
+    page,
+  }) => {
+    const board = await startJobBoard()
+    try {
+      // The panel reads the active tab of its window: here, the tab in front of the panel's own tab.
+      const posting = await context.newPage()
+      await posting.goto(board.postingUrl)
+      await posting.bringToFront()
+      const bar = page.getByRole('region', { name: 'This tab' })
+      await expect(bar.getByText('Senior QA Automation Engineer at Acme | Jobs')).toBeVisible()
+      await bar.getByRole('button', { name: 'Analyze this posting' }).click()
+
+      const card = page.getByRole('region', { name: 'Analysis: Senior QA Automation Engineer' })
+      await expect(card.getByTestId('match-score')).toHaveText('67%')
+      await expect(page.getByText('Evaluate this posting')).toBeVisible()
+      await expect(bar.getByRole('button', { name: 'Analyze again' })).toBeVisible()
+
+      const jobPath = [...opencode.files.keys()].find((path) =>
+        /\/opentowork\/applications\/\d{4}-\d{2}-\d{2}-acme-senior-qa-automation-engineer\/job\.json$/.test(
+          path,
+        ),
+      )
+      expect(jobPath).toBeDefined()
+      const job = JSON.parse(opencode.files.get(jobPath!)!) as Record<string, unknown>
+      expect(job).toMatchObject({
+        url: board.postingUrl,
+        source: 'json-ld',
+        title: 'Senior QA Automation Engineer',
+        company: 'Acme',
+        location: 'European Union',
+        remote: true,
+      })
+      expect(job.text).toContain('- Playwright and TypeScript')
+      const analysisPath = jobPath!.replace(/job\.json$/, 'analysis.json')
+      await expect.poll(() => opencode.files.has(analysisPath)).toBe(true)
+      expect(JSON.parse(opencode.files.get(analysisPath)!)).toMatchObject({
+        score: { percent: 67, unknown: 0, dealBreakers: ['German'] },
+      })
+
+      // The general chat is another conversation.
+      await page.getByRole('button', { name: 'General chat' }).click()
+      await expect(page.getByText('Ask anything about your job search')).toBeVisible()
+      await expect(card).toHaveCount(0)
+
+      // Another tab shows the general chat; the posting's tab brings its conversation back, after a reload too.
+      await page.bringToFront()
+      await posting.bringToFront()
+      await expect(card.getByTestId('match-score')).toHaveText('67%')
+      await page.reload()
+      await expect(card.getByTestId('match-score')).toHaveText('67%')
+
+      // Analyzing again keeps the folder and the conversation.
+      await bar.getByRole('button', { name: 'Analyze again' }).click()
+      await expect(page.getByText('Evaluate this posting')).toHaveCount(2)
+      await expect(card).toHaveCount(2)
+      expect([...opencode.files.keys()].filter((path) => path.endsWith('/job.json'))).toEqual([
+        jobPath,
+      ])
+    } finally {
+      await board.close()
+    }
+  })
+
+  test('asks for access to a site it may not read', async ({ context, page }) => {
+    await context.route('http://jobs.example/**', (route) =>
+      route.fulfill({ contentType: 'text/html', body: '<title>QA at Example</title><p>QA</p>' }),
+    )
+    const posting = await context.newPage()
+    await posting.goto('http://jobs.example/42')
+    await posting.bringToFront()
+    const bar = page.getByRole('region', { name: 'This tab' })
+    // Without access, the browser hides the tab's address and title from the extension.
+    await expect(bar.getByText('This tab', { exact: true })).toBeVisible()
+    await bar.getByRole('button', { name: 'Analyze this posting' }).click()
+    await expect(
+      bar.getByText('opentowork may not read this tab yet.', { exact: false }),
+    ).toBeVisible()
+    await expect(bar.getByRole('button', { name: 'Allow on all sites' })).toBeVisible()
+    expect([...opencode.files.keys()].some((path) => path.includes('/applications/'))).toBe(false)
+  })
+})
+
 test.describe('chat with the real opencode', () => {
   test.skip(!realOpencode, 'set OPENTOWORK_E2E_REAL_OPENCODE=1 to run')
+
+  /** Pairs, chooses the model of OPENTOWORK_E2E_MODEL (`<provider>/<model>`) if set, and prepares `workspace`. */
+  async function openWorkspace(page: Page, panelUrl: string, workspace: string) {
+    await pairWithRealOpencode(page, panelUrl)
+    const model = process.env.OPENTOWORK_E2E_MODEL
+    if (model) {
+      const [providerID, ...id] = model.split('/')
+      await page.evaluate((mainModel) => chrome.storage.local.set({ mainModel }), {
+        providerID,
+        id: id.join('/'),
+      })
+    }
+    await page.getByLabel('Workspace folder').fill(workspace)
+    await page.getByRole('button', { name: 'Use this folder' }).click()
+    await expect(page.getByText('Ask anything about your job search')).toBeVisible({
+      timeout: 30_000,
+    })
+  }
+
+  /** Removes the sessions the test created from opencode. */
+  async function deleteSessions(page: Page) {
+    await page
+      .evaluate(async () => {
+        const { connection, chatSession, applications } = (await chrome.storage.local.get([
+          'connection',
+          'chatSession',
+          'applications',
+        ])) as {
+          connection?: { serverUrl: string; token: string }
+          chatSession?: { sessionID: string } | null
+          applications?: { sessionID: string | null }[]
+        }
+        if (!connection) return
+        const ids = [
+          chatSession?.sessionID,
+          ...(applications ?? []).map((record) => record.sessionID),
+        ]
+        for (const id of ids.filter(Boolean))
+          await fetch(`${connection.serverUrl}/api/session/${id}`, {
+            method: 'DELETE',
+            headers: { Authorization: `Basic ${btoa(`opencode:${connection.token}`)}` },
+          })
+      })
+      .catch(() => {})
+  }
 
   test('prepares a workspace, streams the answer and shows the analysis card', async ({
     page,
@@ -93,22 +250,7 @@ test.describe('chat with the real opencode', () => {
     test.setTimeout(300_000)
     const workspace = mkdtempSync(path.join(tmpdir(), 'opentowork-e2e-'))
     try {
-      await pairWithRealOpencode(page, panelUrl)
-      // OPENTOWORK_E2E_MODEL=<provider>/<model> chooses the model; otherwise opencode's default.
-      const model = process.env.OPENTOWORK_E2E_MODEL
-      if (model) {
-        const [providerID, ...id] = model.split('/')
-        await page.evaluate((mainModel) => chrome.storage.local.set({ mainModel }), {
-          providerID,
-          id: id.join('/'),
-        })
-      }
-
-      await page.getByLabel('Workspace folder').fill(workspace)
-      await page.getByRole('button', { name: 'Use this folder' }).click()
-      await expect(page.getByText('Ask anything about your job search')).toBeVisible({
-        timeout: 30_000,
-      })
+      await openWorkspace(page, panelUrl, workspace)
       expect(readFileSync(path.join(workspace, 'opencode.jsonc'), 'utf8')).toContain('"opentowork"')
 
       await page.getByLabel('Message').fill(ANALYSIS_REQUEST)
@@ -123,23 +265,40 @@ test.describe('chat with the real opencode', () => {
       await page.reload()
       await expect(page.getByRole('region', { name: /^Analysis: / })).toBeVisible()
     } finally {
-      // Remove the session from opencode, then the workspace folder.
-      await page
-        .evaluate(async () => {
-          const { connection, chatSession } = (await chrome.storage.local.get([
-            'connection',
-            'chatSession',
-          ])) as {
-            connection?: { serverUrl: string; token: string }
-            chatSession?: { sessionID: string }
-          }
-          if (!connection || !chatSession) return
-          await fetch(`${connection.serverUrl}/api/session/${chatSession.sessionID}`, {
-            method: 'DELETE',
-            headers: { Authorization: `Basic ${btoa(`opencode:${connection.token}`)}` },
-          })
-        })
-        .catch(() => {})
+      await deleteSessions(page)
+      rmSync(workspace, { recursive: true, force: true })
+    }
+  })
+
+  test('reads the posting in the active tab and runs /analyze on it', async ({
+    context,
+    page,
+    panelUrl,
+  }) => {
+    test.setTimeout(300_000)
+    const workspace = mkdtempSync(path.join(tmpdir(), 'opentowork-e2e-'))
+    const board = await startJobBoard()
+    try {
+      mkdirSync(path.join(workspace, 'profiles/main'), { recursive: true })
+      writeFileSync(path.join(workspace, 'profiles/main/base-cv.md'), BASE_CV)
+      await openWorkspace(page, panelUrl, workspace)
+
+      const posting = await context.newPage()
+      await posting.goto(board.postingUrl)
+      await posting.bringToFront()
+      await page.getByRole('button', { name: 'Analyze this posting' }).click()
+
+      const card = page.getByRole('region', { name: /^Analysis: / })
+      await expect(card).toBeVisible({ timeout: 240_000 })
+      await expect(card.getByTestId('match-score')).toHaveText(/^\d+%$/)
+      await expect(page.getByText('Working…')).toHaveCount(0, { timeout: 120_000 })
+
+      const [folder] = readdirSync(path.join(workspace, 'applications'))
+      const files = readdirSync(path.join(workspace, 'applications', folder!))
+      expect(files).toEqual(expect.arrayContaining(['job.json', 'analysis.json']))
+    } finally {
+      await deleteSessions(page)
+      await board.close()
       rmSync(workspace, { recursive: true, force: true })
     }
   })

@@ -174,7 +174,7 @@ export async function startFakeOpencode(): Promise<FakeOpencode> {
    * The stand-in agent. It reasons, writes, then calls the display tool, as opencode streams it. A prompt containing
    * "slowly" keeps writing until it is interrupted; one containing "permission" first asks to fetch a page.
    */
-  async function runTurn(session: Session, text: string) {
+  async function runTurn(session: Session, text: string, analysis: typeof ANALYSIS = ANALYSIS) {
     const sessionID = session.id
     const at = session.directory
     const userID = nextId('msg')
@@ -239,7 +239,7 @@ export async function startFakeOpencode(): Promise<FakeOpencode> {
     if (!interrupted && !text.includes('slowly')) {
       const call = { ...ids, id: 'call_analysis' }
       emit('session.tool.input.started', { ...call, name: 'opentowork_show_analysis' }, at)
-      emit('session.tool.called', { ...call, input: ANALYSIS, executed: false }, at)
+      emit('session.tool.called', { ...call, input: analysis, executed: false }, at)
       const output = 'The panel shows the analysis with a match score of 67%.'
       emit(
         'session.tool.success',
@@ -250,7 +250,7 @@ export async function startFakeOpencode(): Promise<FakeOpencode> {
         type: 'tool',
         id: 'call_analysis',
         name: 'opentowork_show_analysis',
-        state: { status: 'completed', input: ANALYSIS, content: [{ type: 'text', text: output }] },
+        state: { status: 'completed', input: analysis, content: [{ type: 'text', text: output }] },
       })
     }
     session.history.push({
@@ -279,6 +279,17 @@ export async function startFakeOpencode(): Promise<FakeOpencode> {
       sessionID,
     })
     session.interrupt = undefined
+  }
+
+  /** The workspace's commands, from the `opencode.jsonc` the panel wrote. */
+  function commandsFor(directory: string): Record<string, { template: string }> {
+    const config = loadsWorkspace ? files.get(`${directory}/opencode.jsonc`) : undefined
+    if (!config) return {}
+    const json = config
+      .split('\n')
+      .filter((line) => !line.trim().startsWith('//'))
+      .join('\n')
+    return (JSON.parse(json) as { commands?: Record<string, { template: string }> }).commands ?? {}
   }
 
   function agentFor(directory: string) {
@@ -352,6 +363,26 @@ export async function startFakeOpencode(): Promise<FakeOpencode> {
       const target = url.searchParams.get('path') ?? ''
       files.set(target, await readBody(request))
       json(response, 200, { location, data: { path: target } })
+    } else if (path.startsWith('/api/fs/read/')) {
+      // Relative to the location, like opencode, which reads nothing outside it.
+      const relative = decodeURIComponent(path.slice('/api/fs/read/'.length))
+      const content = relative.split('/').includes('..')
+        ? undefined
+        : files.get(`${directory}/${relative}`)
+      if (content === undefined) {
+        json(response, 404, {
+          _tag: 'FileNotFoundError',
+          path: relative,
+          message: `File not found: ${relative}`,
+        })
+      } else {
+        response.writeHead(200, {
+          'content-type': relative.endsWith('.json')
+            ? 'application/json'
+            : 'application/octet-stream',
+        })
+        response.end(content)
+      }
     } else if (path === '/api/agent') {
       json(response, 200, { location: { directory }, data: agentFor(directory) })
     } else if (path === '/api/plugin') {
@@ -430,6 +461,23 @@ export async function startFakeOpencode(): Promise<FakeOpencode> {
         data: { id: nextId('msg'), sessionID: session.id, type: 'user', payload: { text } },
       })
       void runTurn(session, text)
+    } else if (session && sessionRoute?.[2] === '/command' && request.method === 'POST') {
+      const { name, text } = JSON.parse(await readBody(request)) as { name: string; text: string }
+      const command = commandsFor(session.directory)[name]
+      if (!command) {
+        json(response, 404, { _tag: 'CommandNotFoundError', name, message: 'Command not found' })
+        return
+      }
+      response.writeHead(204)
+      response.end()
+      // opencode expands the template and keeps it as the user's message.
+      const expanded = command.template.replaceAll('$ARGUMENTS', text).replaceAll('$1', text)
+      const job = files.get(`${session.directory}/${text}/job.json`)
+      const posting = job ? (JSON.parse(job) as { title: string; company?: string }) : undefined
+      const analysis = posting
+        ? { ...ANALYSIS, job: { title: posting.title, company: posting.company ?? '' } }
+        : ANALYSIS
+      void runTurn(session, expanded, analysis)
     } else if (session && sessionRoute?.[2] === '/interrupt' && request.method === 'POST') {
       session.interrupt?.()
       json(response, 200, { interrupted: true })

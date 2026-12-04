@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
 import { createOpencodeClient } from './client'
-import { createSession, loadChat, replyPermission } from './sessions'
+import { createSession, loadChat, replyPermission, runCommand } from './sessions'
 
 const connection = { serverUrl: 'http://127.0.0.1:49374', token: 't0ken' }
 const tokens = { input: 1, output: 2, reasoning: 0, cache: { read: 0, write: 0 } }
@@ -27,6 +27,15 @@ describe('createSession', () => {
       model,
       title: 'opentowork',
     })
+  })
+})
+
+describe('runCommand', () => {
+  it('runs a workspace command with its arguments', async () => {
+    const { client, seen } = service(() => new Response(null, { status: 204 }))
+    await runCommand(client, 'ses_1', 'analyze', 'applications/2026-12-04-acme')
+    expect(new URL(seen[0]?.url ?? '').pathname).toBe('/api/session/ses_1/command')
+    expect(await seen[0]?.json()).toEqual({ name: 'analyze', text: 'applications/2026-12-04-acme' })
   })
 })
 

@@ -1,6 +1,6 @@
 import { useMutation, useQuery } from '@tanstack/react-query'
-import { ArrowUpIcon, SquareIcon } from 'lucide-react'
-import { useReducer, useState } from 'react'
+import { ArrowUpIcon, SparklesIcon, SquareIcon } from 'lucide-react'
+import { type Dispatch, useState } from 'react'
 
 import { i18n } from '#i18n'
 import {
@@ -17,34 +17,20 @@ import { ConnectionError } from '@/components/connection-error'
 import { Notice } from '@/components/notice'
 import { Button } from '@/components/ui/button'
 import { Textarea } from '@/components/ui/textarea'
-import {
-  type ChatMessage,
-  type ChatPart,
-  type ChatState,
-  CHAT_EVENT_TYPES,
-  applyEvent,
-  emptyChat,
-} from '@/lib/chat/state'
+import type { ChatsAction } from '@/lib/chat/chats'
+import { commandOfMessage } from '@/lib/chat/commands'
+import type { ChatMessage, ChatPart, ChatState } from '@/lib/chat/state'
 import { findDisplayTool } from '@/lib/display-tools'
 import { showAnalysisInput } from '@/lib/display-tools/analysis'
-import type { Connection, ModelRef, OpencodeClient } from '@/lib/opencode/client'
-import type { OpencodeEvent } from '@/lib/opencode/events'
-import {
-  createSession,
-  interruptSession,
-  loadChat,
-  replyPermission,
-  sendPrompt,
-} from '@/lib/opencode/sessions'
-import { useOpencodeEvents } from '@/lib/opencode/use-events'
-import { chatSessionItem } from '@/lib/storage'
-import { useStorageItem } from '@/lib/use-storage-item'
+import type { Connection, OpencodeClient } from '@/lib/opencode/client'
+import { interruptSession, loadChat, replyPermission, sendPrompt } from '@/lib/opencode/sessions'
+import type { CommandName } from '@/lib/workspace/templates'
 
-type Action = { type: 'set'; state: ChatState | null } | { type: 'event'; event: OpencodeEvent }
-
-function reducer(state: ChatState | null, action: Action): ChatState | null {
-  if (action.type === 'set') return action.state
-  return state ? applyEvent(state, action.event) : state
+function commandLabel(name: CommandName): string {
+  switch (name) {
+    case 'analyze':
+      return i18n.t('chat.commands.analyze')
+  }
 }
 
 function ToolPart({ part }: { part: Extract<ChatPart, { type: 'tool' }> }) {
@@ -76,10 +62,20 @@ function ToolPart({ part }: { part: Extract<ChatPart, { type: 'tool' }> }) {
 function ChatMessageView({ message }: { message: ChatMessage }) {
   if (message.parts.length === 0) return null
   if (message.role === 'user') {
+    const text = message.parts.map((part) => (part.type === 'text' ? part.text : '')).join('')
+    // A command's message is its whole template: the panel shows what the user asked.
+    const command = commandOfMessage(text)
     return (
       <Message from="user">
         <MessageContent className="whitespace-pre-wrap">
-          {message.parts.map((part) => (part.type === 'text' ? part.text : null))}
+          {command ? (
+            <span className="flex items-center gap-1.5">
+              <SparklesIcon className="size-3.5" aria-hidden />
+              {commandLabel(command.name)}
+            </span>
+          ) : (
+            text
+          )}
         </MessageContent>
       </Message>
     )
@@ -161,48 +157,41 @@ function Usage({ usage }: { usage: NonNullable<ChatState['usage']> }) {
 }
 
 /**
- * The chat with the `opentowork` agent, in one opencode session kept across panel openings. The session is created
- * with the first message.
+ * The chat of one opencode session with the `opentowork` agent. `chat` comes from the panel's event stream; when it is
+ * missing, the chat is read from the session's history. A chat without a session gets one with its first message.
  */
 export function ChatView({
   connection,
   client,
-  directory,
-  model,
+  sessionID,
+  chat,
+  dispatch,
+  createSession,
+  onSessionLost,
 }: {
   connection: Connection
   client: OpencodeClient
-  directory: string
-  model: ModelRef | null
+  sessionID: string | null
+  chat: ChatState | undefined
+  dispatch: Dispatch<ChatsAction>
+  /** Creates the session, puts its empty chat in `chats` and remembers it. */
+  createSession: () => Promise<string>
+  /** opencode no longer has the session. */
+  onSessionLost: (sessionID: string) => void
 }) {
-  const stored = useStorageItem(chatSessionItem)
-  const sessionID =
-    stored && stored.serverUrl === connection.serverUrl && stored.directory === directory
-      ? stored.sessionID
-      : null
-  const [chat, dispatch] = useReducer(reducer, null)
   const [text, setText] = useState('')
 
-  // A new chat, or another one: forget the chat shown, unless it is the session just created.
-  const [shownSessionID, setShownSessionID] = useState(sessionID)
-  if (shownSessionID !== sessionID) {
-    setShownSessionID(sessionID)
-    if (chat?.sessionID !== sessionID) dispatch({ type: 'set', state: null })
-  }
-
-  // The chat as opencode stored it, read when the panel opens and each time the event stream reopens.
+  // The chat as opencode stored it, read when it is shown and no event built it yet.
   const history = useQuery({
     queryKey: ['opencode', connection.serverUrl, connection.token, 'chat', sessionID],
-    // The id comes from the key: a refetch can run with the options of an earlier render, before the session was read.
+    // The id comes from the key: a refetch can run with the options of an earlier render.
     queryFn: async ({ queryKey: [, , , , id] }) => {
       if (!id) return null
       const loaded = await loadChat(client, id)
-      if (!loaded && (await chatSessionItem.getValue())?.sessionID === id)
-        await chatSessionItem.setValue(null)
+      if (!loaded) onSessionLost(id)
       return loaded
     },
-    // A session the panel just created has no history yet, and reading it would race the turn's first events.
-    enabled: sessionID !== null && chat?.sessionID !== sessionID,
+    enabled: sessionID !== null && chat === undefined,
     staleTime: Infinity,
     gcTime: 0,
     refetchOnWindowFocus: false,
@@ -210,29 +199,12 @@ export function ChatView({
   const [loadedAt, setLoadedAt] = useState(0)
   if (history.data && history.dataUpdatedAt !== loadedAt) {
     setLoadedAt(history.dataUpdatedAt)
-    dispatch({ type: 'set', state: history.data })
+    dispatch({ type: 'set', chat: history.data })
   }
-
-  const stream = useOpencodeEvents(connection, CHAT_EVENT_TYPES, {
-    onEvent: (event) => dispatch({ type: 'event', event }),
-    onConnected: () => {
-      if (sessionID) void history.refetch()
-    },
-  })
 
   const send = useMutation({
     mutationFn: async (prompt: string) => {
-      let id = chat?.sessionID ?? sessionID
-      if (!id) {
-        id = await createSession(client, { directory, model })
-        dispatch({ type: 'set', state: emptyChat(id) })
-        await chatSessionItem.setValue({
-          serverUrl: connection.serverUrl,
-          directory,
-          sessionID: id,
-        })
-      }
-      await sendPrompt(client, id, prompt)
+      await sendPrompt(client, sessionID ?? (await createSession()), prompt)
     },
     onSuccess: () => setText(''),
   })
@@ -241,9 +213,6 @@ export function ChatView({
     mutationFn: ({ id, decision }: { id: string; decision: 'once' | 'reject' }) =>
       replyPermission(client, chat?.sessionID ?? '', id, decision),
   })
-
-  if (stream === 'unauthorized')
-    return <ConnectionError error="unauthorized" serverUrl={connection.serverUrl} />
 
   const messages = chat?.messages ?? []
   const running = chat?.running ?? false
@@ -299,7 +268,7 @@ export function ChatView({
             send.reset()
             stop.reset()
             reply.reset()
-            if (sessionID) void history.refetch()
+            if (sessionID && !chat) void history.refetch()
           }}
         />
       )}

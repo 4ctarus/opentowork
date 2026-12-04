@@ -64,6 +64,9 @@ chat:
   scrollToBottom: Aller au dernier message
   usage: $1 jetons
   usageWithCost: $1 jetons · $2
+  general: Discussion générale
+  commands:
+    analyze: Évaluer cette offre
 tools:
   pending: En attente
   running: En cours
@@ -110,3 +113,16 @@ analysis:
     apply: Postuler
     applyWithCaveats: Postuler, avec réserves
     skip: Passer
+page:
+  label: Cet onglet
+  thisTab: Cet onglet
+  notWebPage: Pas une page web
+  analyze: Analyser cette offre
+  analyzeAgain: Analyser à nouveau
+  reading: Lecture de la page…
+  allowAllSites: Autoriser sur tous les sites
+  errors:
+    noAccess: opentowork n'a pas encore le droit de lire cet onglet. Cliquez sur le bouton opentowork dans la barre d'outils du navigateur, sur la page de l'offre, pour qu'il lise cet onglet, ou autorisez-le à lire tous les sites.
+    notWebPage: Le navigateur ne laisse pas les extensions lire cette page.
+    unreadable: Impossible de lire cette page.
+    empty: Cette page n'a pas de texte à lire.

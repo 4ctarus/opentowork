@@ -1,5 +1,5 @@
 import { type ChatState, chatFromHistory, type HistoryItem } from '../chat/state'
-import { AGENT_ID } from '../workspace/templates'
+import { AGENT_ID, type CommandName } from '../workspace/templates'
 import { call, type ModelRef, OpencodeError, type OpencodeClient, send } from './client'
 
 /** How many messages the panel shows when it reopens a chat. */
@@ -7,14 +7,33 @@ const HISTORY_LIMIT = 100
 
 export async function createSession(
   client: OpencodeClient,
-  { directory, model }: { directory: string; model: ModelRef | null },
+  {
+    directory,
+    model,
+    title = 'opentowork',
+  }: { directory: string; model: ModelRef | null; title?: string },
 ): Promise<string> {
   const { data } = await call(() =>
     client.POST('/api/session', {
-      body: { location: { directory }, agent: AGENT_ID, model, title: 'opentowork' },
+      body: { location: { directory }, agent: AGENT_ID, model, title },
     }),
   )
   return data.id
+}
+
+/** Runs a command of the workspace (`COMMANDS`) in a session; `text` fills the template's `$ARGUMENTS`. */
+export function runCommand(
+  client: OpencodeClient,
+  sessionID: string,
+  name: CommandName,
+  text: string,
+): Promise<void> {
+  return send(() =>
+    client.POST('/api/session/{sessionID}/command', {
+      params: { path: { sessionID } },
+      body: { name, text },
+    }),
+  )
 }
 
 export async function sendPrompt(
