@@ -517,6 +517,8 @@ test.describe('analyzing the posting in the active tab, with a stand-in opencode
 
       // The history lists every conversation of the workspace, and switches between them.
       await page.getByRole('button', { name: 'New chat' }).click()
+      // The new chat mounts its own composer: text typed before it shows would be lost.
+      await expect(page.getByText('Ask anything about your job search')).toBeVisible()
       await page.getByLabel('Message', { exact: true }).fill('What should I ask about the salary?')
       await page.getByLabel('Message', { exact: true }).press('Enter')
       await expect(page.getByText('Here is my evaluation.')).toBeVisible()

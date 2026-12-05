@@ -1,3 +1,5 @@
+import { DEAL_BREAKER_RULE } from '../display-tools/analysis'
+
 /** The agent the panel creates its sessions with, declared in the workspace's `opencode.jsonc`. */
 export const AGENT_ID = 'opentowork'
 
@@ -81,8 +83,8 @@ location, salary…) in \`job.json\`.
    not exist).
 2. If there is no base CV, call \`opentowork_request_file\` for it and end your answer. Once the user approves their
    base CV, carry on with this evaluation.
-3. Call \`opentowork_show_analysis\` once, with every requirement of the posting as a criterion. A criterion is a
-   deal-breaker when the posting makes it mandatory or the criteria file says so.
+3. Call \`opentowork_show_analysis\` once, with every requirement of the posting as a criterion.
+   ${DEAL_BREAKER_RULE}
 4. Then answer in two or three sentences: the main reasons, and what to check before applying.`,
   },
   'import-cv': {
