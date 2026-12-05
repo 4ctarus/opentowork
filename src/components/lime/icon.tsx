@@ -23,6 +23,7 @@ export {
   Help,
   Idea,
   Information,
+  Launch,
   Locked,
   MagicWand,
   Misuse,

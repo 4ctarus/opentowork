@@ -33,6 +33,11 @@ export class ReadTabError extends Error {
   }
 }
 
+/** A page extensions may read: not one of the browser's own. */
+export function isWebPage(url: string): boolean {
+  return /^https?:/.test(url)
+}
+
 /**
  * Reads the job posting in a tab, with the reading script (`entrypoints/read-posting.ts`). The tab is read again
  * first: its address shows only once the extension may read it.
@@ -46,7 +51,7 @@ export async function readTab(tabId: number): Promise<PageReading> {
     throw new ReadTabError('unreadable', { cause: error })
   }
   if (!tab.url) throw new ReadTabError('no-access')
-  if (!/^https?:/.test(tab.url)) throw new ReadTabError('not-a-web-page')
+  if (!isWebPage(tab.url)) throw new ReadTabError('not-a-web-page')
   let results
   try {
     results = await browser.scripting.executeScript({

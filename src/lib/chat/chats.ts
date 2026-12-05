@@ -10,6 +10,8 @@ export type ChatsAction =
   /** Forget every chat: the event stream reopened, and each chat is read again from its history when shown. */
   | { type: 'clear' }
   | { type: 'event'; event: OpencodeEvent }
+  /** The panel answered a request: its card goes before opencode says so. */
+  | { type: 'answered'; sessionID: string; requestID: string }
 
 export function chatsReducer(chats: Chats, action: ChatsAction): Chats {
   switch (action.type) {
@@ -17,6 +19,12 @@ export function chatsReducer(chats: Chats, action: ChatsAction): Chats {
       return { ...chats, [action.chat.sessionID]: action.chat }
     case 'clear':
       return {}
+    case 'answered': {
+      const chat = chats[action.sessionID]
+      if (!chat) return chats
+      const permissions = chat.permissions.filter((request) => request.id !== action.requestID)
+      return { ...chats, [action.sessionID]: { ...chat, permissions } }
+    }
     case 'event': {
       const { data } = action.event
       const sessionID =

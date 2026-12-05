@@ -8,6 +8,7 @@ import {
   saveApplication,
   writeAnalysis,
 } from '@/lib/applications'
+import { useAutoApproval } from '@/lib/browse/use-auto-approval'
 import { chatsReducer } from '@/lib/chat/chats'
 import { CHAT_EVENT_TYPES, emptyChat } from '@/lib/chat/state'
 import { documentsKey, type HistoryEntry, historyEntries } from '@/lib/conversations'
@@ -111,6 +112,7 @@ export function useConversations({
       ),
     [records, connection.serverUrl, directory],
   )
+  const autoApproved = useAutoApproval({ client, directory, chats, applications, dispatch })
   const tab = useActiveTab()
   const tabApplication =
     records && tab?.url ? findApplication(records, { ...where, url: tab.url }) : undefined
@@ -259,6 +261,7 @@ export function useConversations({
   return {
     where,
     chats,
+    autoApproved,
     dispatch,
     tab,
     tabApplication,

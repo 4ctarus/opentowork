@@ -1,7 +1,10 @@
+import type { PermissionRequest } from '../chat/state'
 import type { OpencodeClient } from '../opencode/client'
+import { replyPermission } from '../opencode/sessions'
 import { readWorkspaceFile, writeWorkspaceFile } from '../workspace/files'
 import { ACTIONS_FILE, applicationPath } from '../workspace/templates'
 import { type BrowseAction, type BrowseRequest, type SensitiveReason, targetText } from './actions'
+import type { AutoApprovalScope } from './auto-approval'
 
 /** A line of `actions.jsonl`: an action of the agent in the browser, and who decided it. */
 export interface ActionLogEntry {
@@ -15,9 +18,15 @@ export interface ActionLogEntry {
   /** None for a minor action. */
   reasons: SensitiveReason[]
   decision: 'allowed' | 'refused'
-  by: 'user'
+  /** The user, or "Auto-approve minor actions". */
+  by: 'user' | 'setting'
+  /** The scope of the setting that allowed it. */
+  rule?: AutoApprovalScope
   input: Record<string, unknown>
 }
+
+/** Who decided: the user by default. */
+type DecidedBy = Partial<Pick<ActionLogEntry, 'by' | 'rule'>>
 
 /** The log of a posting's conversation, or of the general chat. */
 export function actionsPath(folder?: string): string {
@@ -45,7 +54,9 @@ export function actionLogEntry(
     sessionID,
     decision,
     at,
-  }: { sessionID: string; decision: ActionLogEntry['decision']; at: Date },
+    by = 'user',
+    rule,
+  }: { sessionID: string; decision: ActionLogEntry['decision']; at: Date } & DecidedBy,
 ): ActionLogEntry {
   const { action, url, reasons, input } = request
   return {
@@ -56,7 +67,8 @@ export function actionLogEntry(
     url,
     reasons,
     decision,
-    by: 'user',
+    by,
+    rule,
     input,
   }
 }
@@ -86,4 +98,46 @@ export function appendActionLog(
     })
   writes.set(key, write)
   return write
+}
+
+/** Answers a permission request, then logs it when it is a browser action. */
+export async function answerRequest(
+  client: OpencodeClient,
+  {
+    directory,
+    folder,
+    sessionID,
+    request,
+    decision,
+    browse,
+    by,
+    rule,
+    onReplied,
+  }: {
+    directory: string
+    /** The posting's folder; none for the general chat. */
+    folder?: string
+    sessionID: string
+    request: PermissionRequest
+    decision: 'once' | 'reject'
+    browse?: BrowseRequest
+    /** Once opencode has the answer, before the log is written: the card can go. */
+    onReplied: () => void
+  } & DecidedBy,
+): Promise<void> {
+  await replyPermission(client, sessionID, request.id, decision)
+  onReplied()
+  if (!browse) return
+  await appendActionLog(
+    client,
+    directory,
+    actionsPath(folder),
+    actionLogEntry(browse, {
+      sessionID,
+      decision: decision === 'once' ? 'allowed' : 'refused',
+      at: new Date(),
+      by,
+      rule,
+    }),
+  )
 }

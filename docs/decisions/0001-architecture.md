@@ -67,7 +67,9 @@ drives the browser.
   - Firefox (`sidebar_action`) comes later. browse already supports it, in beta.
 - **opencode 2.3.2 or later**, as a background service: the agent, models, providers, sessions and file access.
 - **browse 0.3 or later**, optional: only assisted applications need it, and everything else works without it. The
-  panel detects it in opencode's list of MCP servers (`GET /api/mcp`).
+  panel detects it in opencode's list of MCP servers (`GET /api/mcp`), and the settings show its status with what to
+  do: `browse install` when it is missing, `browse status` when it failed. That list does not say whether browse's
+  extension is paired: only browse's own `status` does, so the settings point to `browse pair`.
 - **Stack**:
   - TypeScript 7 (the native compiler), pnpm.
   - [WXT](https://wxt.dev) 0.21, on Vite 8, for the extension: dev server, build, packaging (`wxt zip`).
@@ -248,12 +250,21 @@ The panel answers every permission request (`permission.asked`) with `session.pe
   send, confirm, pay, finish, envoyer, postuler, soumettre, valider, confirmer, payer, bewerben, absenden, senden,
   bestätigen… Each matches at the start of a word, accents ignored: `postul` covers "Postuler" and "Postulez".
 - **"Auto-approve minor actions"**: off by default. When it is on, minor actions go through without a confirmation
-  card. The user chooses its scope: this application, this site, or all sites. "Allow for this application" on a
-  confirmation card turns it on for that application only.
+  card. The user chooses its scope in the settings: this application, this site, or all sites.
+  - The settings show the rule that covers the conversation on screen, with a switch and three radios. "This
+    application" is the posting's conversation, and is offered only there. "This site" is an exact host: the page the
+    agent last acted on in the conversation, else the posting's address, else the active tab in the general chat.
+  - An action matches by the host of the page it acts in. Turning the setting off removes the rules that cover the
+    conversation, All sites included; a narrower scope turns All sites off.
+  - "Allow for this application" on the card of a minor action, in a posting's conversation, allows that action and
+    turns the setting on for that application only.
+  - The panel answers the matching requests of every conversation it follows, not only the one on screen. The rules
+    are kept in the extension's storage (`local:autoApproval`).
 - **Every action is logged** in the application's `actions.jsonl`, with who approved it: the user, or the automatic
   approval. The panel shows that log.
   - Each line is a JSON object: the time, the session, the tool, the target, the page, why it was sensitive, the
-    decision (`allowed` or `refused`), who took it, and the tool's input. The general chat's actions go to
+    decision (`allowed` or `refused`), who took it (`by`: `user` or `setting`, with the setting's `rule`:
+    `application`, `site` or `all`), and the tool's input. The general chat's actions go to
     `actions.jsonl` at the top of the workspace. The panel lists the application's log among its documents.
   - _Not done yet:_ the actions the rules allow without asking (`fill`, `type`…) are not logged.
 - **While the panel is closed**, requests wait. Nothing is approved without the panel.

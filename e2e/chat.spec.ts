@@ -33,6 +33,24 @@ companies. Set up CI test pipelines on GitHub Actions. English (fluent), French 
 The posting: Senior QA Automation Engineer at Acme, remote within the EU. Required: 5+ years of test automation,
 Playwright, TypeScript, CI/CD. Nice to have: k6 load testing, AWS. Fluent English. Permanent contract.`
 
+/** The follow-up that analyzes the posting of the active tab, until it is analyzed. */
+const ANALYZE = /^Analyze the posting (on|in) /
+
+/** The lines of an `actions.jsonl`, the general chat's by default, once there are `count`. */
+async function actionLog(
+  opencode: FakeOpencode,
+  count: number,
+  path = `${WORKSPACE}/actions.jsonl`,
+): Promise<Record<string, unknown>[]> {
+  const read = () =>
+    (opencode.files.get(path) ?? '')
+      .split('\n')
+      .filter(Boolean)
+      .map((line) => JSON.parse(line) as Record<string, unknown>)
+  await expect.poll(() => read().length).toBe(count)
+  return read()
+}
+
 /** A readable document name in the panel, for Acme's posting: `posting_acme_05_12_26.md`. */
 function named(word: string, extension: string): RegExp {
   return new RegExp(`^${word}_acme_\\d{2}_\\d{2}_\\d{2}\\.${extension}`)
@@ -77,7 +95,10 @@ test.describe('chat with a stand-in opencode', () => {
     await expect(card.getByTestId('match-score')).toHaveText('67%')
     await expect(card.getByText('Deal-breaker', { exact: true })).toBeVisible()
     await expect(card.getByText('Apply, with caveats')).toBeVisible()
-    await expect(page.getByText('1.5K tokens · $0.012')).toBeVisible()
+    // The usage is inside the message field, which floats over the conversation.
+    const composer = page.locator('form', { has: page.getByLabel('Message', { exact: true }) })
+    await expect(composer.getByText('1.5K tokens · $0.012')).toBeVisible()
+    await expect(composer.locator('..')).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')
 
     await page.reload()
     await expect(page.getByText('Evaluate this posting')).toBeVisible()
@@ -106,17 +127,6 @@ test.describe('chat with a stand-in opencode', () => {
     await expect(page.getByRole('region', { name: /^Analysis: / })).toBeVisible()
   })
 
-  /** The lines of the general chat's `actions.jsonl`, once there are `count`. */
-  async function actionLog(count: number): Promise<Record<string, unknown>[]> {
-    const read = () =>
-      (opencode.files.get(`${WORKSPACE}/actions.jsonl`) ?? '')
-        .split('\n')
-        .filter(Boolean)
-        .map((line) => JSON.parse(line) as Record<string, unknown>)
-    await expect.poll(() => read().length).toBe(count)
-    return read()
-  }
-
   test('shows the element a browser action acts on, and logs who allowed it', async ({ page }) => {
     await page.getByLabel('Message', { exact: true }).fill('Fill in the form with browse')
     await page.getByRole('button', { name: 'Send' }).click()
@@ -128,7 +138,7 @@ test.describe('chat with a stand-in opencode', () => {
     await card.getByRole('button', { name: 'Allow' }).click()
     await expect(card).toHaveCount(0)
     await expect(page.getByRole('region', { name: /^Analysis: / })).toBeVisible()
-    expect(await actionLog(1)).toEqual([
+    expect(await actionLog(opencode, 1)).toEqual([
       expect.objectContaining({
         tool: 'click',
         target: 'button "Next" (e4)',
@@ -152,7 +162,7 @@ test.describe('chat with a stand-in opencode', () => {
     await expect(card.getByText('On the page: button "Submit application" (e6)')).toBeVisible()
     await card.getByRole('button', { name: 'Refuse' }).click()
     await expect(card).toHaveCount(0)
-    expect(await actionLog(1)).toEqual([
+    expect(await actionLog(opencode, 1)).toEqual([
       expect.objectContaining({
         target: 'button "Submit application" (e6)',
         reasons: ['submit'],
@@ -169,6 +179,100 @@ test.describe('chat with a stand-in opencode', () => {
     await page.reload()
     await card.getByRole('button', { name: 'Why?' }).click()
     await expect(card.getByText('button "Next" (e4)')).toBeVisible()
+  })
+
+  test('shows in the settings whether opencode runs browse, and how to install it', async ({
+    page,
+  }) => {
+    const settingsButton = page.getByRole('toolbar').getByRole('button', { name: 'Settings' })
+    await settingsButton.click()
+    const section = page
+      .getByRole('dialog', { name: 'Settings' })
+      .getByRole('region', { name: 'Browser actions' })
+    await expect(section.getByText('Connected')).toBeVisible()
+    await expect(section.getByText('browse pair')).toBeVisible()
+    await expect(
+      section.getByRole('switch', { name: 'Auto-approve minor actions' }),
+    ).not.toBeChecked()
+    await page.keyboard.press('Escape')
+    // The sheet reads browse's status again each time it opens.
+    await expect(page.getByRole('dialog', { name: 'Settings' })).toHaveCount(0)
+
+    opencode.setBrowse(null)
+    await settingsButton.click()
+    await expect(section.getByText('Not installed')).toBeVisible()
+    await expect(section.getByText('browse install')).toBeVisible()
+  })
+
+  test("follows the browser's theme, or the one chosen in the settings", async ({ page }) => {
+    const root = page.locator('html')
+    const body = page.locator('body')
+    await page.emulateMedia({ colorScheme: 'dark' })
+    await expect(root).toHaveAttribute('data-theme', 'dark')
+    await expect(body).toHaveCSS('color-scheme', 'dark')
+    await page.emulateMedia({ colorScheme: 'light' })
+    await expect(root).toHaveAttribute('data-theme', 'light')
+    await expect(body).toHaveCSS('color-scheme', 'light')
+
+    await page.getByRole('toolbar').getByRole('button', { name: 'Settings' }).click()
+    const theme = page
+      .getByRole('dialog', { name: 'Settings' })
+      .getByRole('radiogroup', { name: 'Theme' })
+    await expect(theme.getByRole('radio', { name: 'Same as the browser' })).toBeChecked()
+    await theme.getByRole('radio', { name: 'Dark' }).click()
+    await expect(root).toHaveAttribute('data-theme', 'dark')
+    await expect(body).toHaveCSS('color-scheme', 'dark')
+
+    // The choice outlasts the panel, whatever the browser's theme.
+    await page.reload()
+    await expect(page.getByText('Ask anything about your job search')).toBeVisible()
+    await expect(root).toHaveAttribute('data-theme', 'dark')
+    await page.getByRole('toolbar').getByRole('button', { name: 'Settings' }).click()
+    await theme.getByRole('radio', { name: 'Same as the browser' }).click()
+    await expect(root).toHaveAttribute('data-theme', 'light')
+  })
+
+  test('auto-approves minor actions on the site the agent acts on, never a sensitive one', async ({
+    page,
+  }) => {
+    await page.getByLabel('Message', { exact: true }).fill('Fill in the form with browse')
+    await page.getByRole('button', { name: 'Send' }).click()
+    const card = page.getByRole('group', { name: 'Click “Next”' })
+    // The general chat has no application to allow.
+    await expect(card.getByRole('button', { name: 'Allow for this application' })).toHaveCount(0)
+    await card.getByRole('button', { name: 'Allow', exact: true }).click()
+    await expect(page.getByRole('region', { name: /^Analysis: / })).toBeVisible()
+
+    await page.getByRole('toolbar').getByRole('button', { name: 'Settings' }).click()
+    const settings = page.getByRole('dialog', { name: 'Settings' })
+    await settings.getByRole('switch', { name: 'Auto-approve minor actions' }).click()
+    const where = settings.getByRole('radiogroup', { name: 'Where' })
+    await expect(where.getByRole('radio')).toHaveCount(2)
+    await expect(where.getByRole('radio', { name: 'This site · jobs.example' })).toBeChecked()
+    await page.keyboard.press('Escape')
+
+    await page.getByLabel('Message', { exact: true }).fill('Fill in the form with browse again')
+    await page.getByRole('button', { name: 'Send' }).click()
+    await expect(page.getByRole('region', { name: /^Analysis: / })).toHaveCount(2)
+    await expect(card).toHaveCount(0)
+
+    await page
+      .getByLabel('Message', { exact: true })
+      .fill('Fill in the form with browse and submit it')
+    await page.getByRole('button', { name: 'Send' }).click()
+    const submit = page.getByRole('group', { name: 'Click “Submit application”' })
+    await expect(submit.getByRole('button', { name: 'Allow for this application' })).toHaveCount(0)
+    await submit.getByRole('button', { name: 'Refuse' }).click()
+    expect(await actionLog(opencode, 3)).toEqual([
+      expect.objectContaining({ decision: 'allowed', by: 'user' }),
+      expect.objectContaining({
+        target: 'button "Next" (e4)',
+        decision: 'allowed',
+        by: 'setting',
+        rule: 'site',
+      }),
+      expect.objectContaining({ reasons: ['submit'], decision: 'refused', by: 'user' }),
+    ])
   })
 
   test('shows what the agent waits for in a tab, and brings that tab to the front', async ({
@@ -230,7 +334,9 @@ test.describe('chat with a stand-in opencode', () => {
     expect(opencode.requests.filter((request) => request.method === 'PATCH')).toHaveLength(3)
   })
 
-  test('suggests next requests under the answer, each sent with one press', async ({ page }) => {
+  test('suggests next requests above the message field, each sent with one press', async ({
+    page,
+  }) => {
     await page
       .getByLabel('Message', { exact: true })
       .fill('Evaluate this, then suggest what to do next')
@@ -244,7 +350,7 @@ test.describe('chat with a stand-in opencode', () => {
     await expect(followUps).toHaveCount(0)
   })
 
-  test('scrolls the page, keeping the header, the tab and the message field in view', async ({
+  test('scrolls the page, keeping the header, the follow-ups and the message field in view', async ({
     page,
   }) => {
     await page.setViewportSize({ width: 400, height: 500 })
@@ -256,15 +362,20 @@ test.describe('chat with a stand-in opencode', () => {
           atBottom: scrollTop + clientHeight >= scrollHeight - 2,
         }
       })
-    await page.getByLabel('Message', { exact: true }).fill('Evaluate this posting')
+    await page
+      .getByLabel('Message', { exact: true })
+      .fill('Evaluate this posting, then suggest what to do next')
     await page.getByLabel('Message', { exact: true }).press('Enter')
     await expect(page.getByRole('region', { name: /^Analysis: / })).toBeVisible()
+    const followUps = page.getByRole('group', { name: 'Suggested follow-ups' })
+    await expect(followUps.getByRole('button')).toHaveText(FOLLOW_UPS)
     await expect.poll(scroll).toEqual({ scrolled: true, atBottom: true })
     await expect(page.getByRole('heading', { level: 1 })).toBeInViewport()
-    await expect(page.getByRole('region', { name: 'This tab' })).toBeInViewport()
 
     await page.evaluate(() => window.scrollTo(0, 0))
     await expect(page.getByLabel('Message', { exact: true })).toBeInViewport()
+    // The follow-ups stick above the field with it, rather than under the last answer.
+    await expect(followUps).toBeInViewport()
     await page.getByRole('button', { name: 'Scroll to the latest message' }).click()
     await expect.poll(scroll).toEqual({ scrolled: true, atBottom: true })
   })
@@ -297,14 +408,15 @@ test.describe('analyzing the posting in the active tab, with a stand-in opencode
       const posting = await context.newPage()
       await posting.goto(board.postingUrl)
       await posting.bringToFront()
-      const bar = page.getByRole('region', { name: 'This tab' })
-      await expect(bar.getByText('Senior QA Automation Engineer at Acme | Jobs')).toBeVisible()
-      await bar.getByRole('button', { name: 'Analyze this posting' }).click()
+      // The follow-up names the tab's site, first among the suggestions.
+      await page
+        .getByRole('button', { name: `Analyze the posting on ${new URL(board.postingUrl).host}` })
+        .click()
 
       const card = page.getByRole('region', { name: 'Analysis: Senior QA Automation Engineer' })
       await expect(card.getByTestId('match-score')).toHaveText('67%')
       await expect(page.getByText('Evaluate this posting')).toBeVisible()
-      await expect(bar.getByRole('button', { name: 'Analyze again' })).toBeVisible()
+      await expect(page.getByRole('button', { name: 'Analyze this posting again' })).toBeVisible()
 
       const jobPath = [...opencode.files.keys()].find((path) =>
         /\/opentowork\/applications\/\d{4}-\d{2}-\d{2}-acme-senior-qa-automation-engineer\/job\.json$/.test(
@@ -340,14 +452,14 @@ test.describe('analyzing the posting in the active tab, with a stand-in opencode
       // Another tab shows the general chat; the posting's tab brings its conversation back, after a reload too.
       // The panel reads the tab once activated: it must see the other tab before the posting's comes back.
       await page.bringToFront()
-      await expect(bar.getByText('Not a web page')).toBeVisible()
+      await expect(page.getByRole('button', { name: /^Analyze/ })).toHaveCount(0)
       await posting.bringToFront()
       await expect(card.getByTestId('match-score')).toHaveText('67%')
       await page.reload()
       await expect(card.getByTestId('match-score')).toHaveText('67%')
 
       // Analyzing again keeps the folder and the conversation.
-      await bar.getByRole('button', { name: 'Analyze again' }).click()
+      await page.getByRole('button', { name: 'Analyze this posting again' }).click()
       await expect(page.getByText('Evaluate this posting')).toHaveCount(2)
       await expect(card).toHaveCount(2)
       expect([...opencode.files.keys()].filter((path) => path.endsWith('/job.json'))).toEqual([
@@ -368,7 +480,7 @@ test.describe('analyzing the posting in the active tab, with a stand-in opencode
       const posting = await context.newPage()
       await posting.goto(board.postingUrl)
       await posting.bringToFront()
-      await page.getByRole('button', { name: 'Analyze this posting' }).click()
+      await page.getByRole('button', { name: ANALYZE }).click()
       const card = page.getByRole('region', { name: 'Analysis: Senior QA Automation Engineer' })
       await expect(card.getByTestId('match-score')).toHaveText('67%')
       await expect(page.getByRole('heading', { level: 1 })).toHaveText(
@@ -382,6 +494,10 @@ test.describe('analyzing the posting in the active tab, with a stand-in opencode
         .toBe(true)
       await page.getByRole('button', { name: 'Documents' }).click()
       const sheet = page.getByRole('dialog', { name: 'Documents' })
+      const source = sheet.getByRole('region', { name: 'Source' }).getByRole('link')
+      await expect(source).toHaveAccessibleName(/Senior QA Automation Engineer/)
+      await expect(source).toHaveAttribute('href', board.postingUrl)
+      await expect(source).toHaveAttribute('target', '_blank')
       const documents = sheet.getByRole('region', { name: 'Documents' })
       await expect(documents.getByRole('button', { name: named('analysis', 'json') })).toBeVisible()
       const download = page.waitForEvent('download')
@@ -432,7 +548,7 @@ test.describe('analyzing the posting in the active tab, with a stand-in opencode
       const posting = await context.newPage()
       await posting.goto(board.postingUrl)
       await posting.bringToFront()
-      await page.getByRole('button', { name: 'Analyze this posting' }).click()
+      await page.getByRole('button', { name: ANALYZE }).click()
       await expect(page.getByRole('region', { name: /^Analysis: / })).toBeVisible()
 
       const history = page.getByRole('navigation', { name: 'History' })
@@ -459,6 +575,54 @@ test.describe('analyzing the posting in the active tab, with a stand-in opencode
     }
   })
 
+  test("allows minor actions for the application from the card, then logs them as the setting's", async ({
+    context,
+    page,
+  }) => {
+    opencode.files.set(`${WORKSPACE}/profiles/main/base-cv.md`, BASE_CV)
+    const board = await startJobBoard()
+    try {
+      const posting = await context.newPage()
+      await posting.goto(board.postingUrl)
+      await posting.bringToFront()
+      await page.getByRole('button', { name: ANALYZE }).click()
+      const analyses = page.getByRole('region', { name: /^Analysis: / })
+      await expect(analyses).toHaveCount(1)
+
+      await page.getByLabel('Message', { exact: true }).fill('Fill in the form with browse')
+      await page.getByRole('button', { name: 'Send' }).click()
+      const card = page.getByRole('group', { name: 'Click “Next”' })
+      await card.getByRole('button', { name: 'Allow for this application' }).click()
+      await expect(card).toHaveCount(0)
+      await expect(analyses).toHaveCount(2)
+
+      await page.getByLabel('Message', { exact: true }).fill('Fill in the form with browse again')
+      await page.getByRole('button', { name: 'Send' }).click()
+      await expect(analyses).toHaveCount(3)
+      await expect(card).toHaveCount(0)
+
+      const jobPath = [...opencode.files.keys()].find((path) => path.endsWith('/job.json'))!
+      expect(await actionLog(opencode, 2, jobPath.replace('job.json', 'actions.jsonl'))).toEqual([
+        expect.objectContaining({ decision: 'allowed', by: 'user' }),
+        expect.objectContaining({ decision: 'allowed', by: 'setting', rule: 'application' }),
+      ])
+
+      // The settings show the rule that covers this conversation.
+      await page.getByRole('toolbar').getByRole('button', { name: 'Settings' }).click()
+      const settings = page.getByRole('dialog', { name: 'Settings' })
+      await expect(
+        settings.getByRole('switch', { name: 'Auto-approve minor actions' }),
+      ).toBeChecked()
+      await expect(
+        settings.getByRole('radio', {
+          name: 'This application · Senior QA Automation Engineer · Acme',
+        }),
+      ).toBeChecked()
+    } finally {
+      await board.close()
+    }
+  })
+
   test('asks for access to a site it may not read', async ({ context, page }) => {
     await context.route('http://jobs.example/**', (route) =>
       route.fulfill({ contentType: 'text/html', body: '<title>QA at Example</title><p>QA</p>' }),
@@ -466,14 +630,12 @@ test.describe('analyzing the posting in the active tab, with a stand-in opencode
     const posting = await context.newPage()
     await posting.goto('http://jobs.example/42')
     await posting.bringToFront()
-    const bar = page.getByRole('region', { name: 'This tab' })
-    // Without access, the browser hides the tab's address and title from the extension.
-    await expect(bar.getByText('This tab', { exact: true })).toBeVisible()
-    await bar.getByRole('button', { name: 'Analyze this posting' }).click()
+    // Without access, the browser hides the tab's address from the extension.
+    await page.getByRole('button', { name: 'Analyze the posting in this tab' }).click()
     await expect(
-      bar.getByText('opentowork may not read this tab yet.', { exact: false }),
+      page.getByText('opentowork may not read this tab yet.', { exact: false }),
     ).toBeVisible()
-    await expect(bar.getByRole('button', { name: 'Allow on all sites' })).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Allow on all sites' })).toBeVisible()
     expect([...opencode.files.keys()].some((path) => path.includes('/applications/'))).toBe(false)
   })
 })
@@ -503,7 +665,7 @@ test.describe('the base CV, with a stand-in opencode', () => {
       const posting = await context.newPage()
       await posting.goto(board.postingUrl)
       await posting.bringToFront()
-      await page.getByRole('button', { name: 'Analyze this posting' }).click()
+      await page.getByRole('button', { name: ANALYZE }).click()
 
       await expect(page.getByText('The agent asks for your CV')).toBeVisible()
       await expect(page.getByText('I need your CV to evaluate this posting.')).toBeVisible()
@@ -742,7 +904,7 @@ test.describe('chat with the real opencode', () => {
       const posting = await context.newPage()
       await posting.goto(board.postingUrl)
       await posting.bringToFront()
-      await page.getByRole('button', { name: 'Analyze this posting' }).click()
+      await page.getByRole('button', { name: ANALYZE }).click()
 
       const card = page.getByRole('region', { name: /^Analysis: / })
       await expect(card).toBeVisible({ timeout: 240_000 })
@@ -811,7 +973,7 @@ test.describe('chat with the real opencode', () => {
       const posting = await context.newPage()
       await posting.goto(board.postingUrl)
       await posting.bringToFront()
-      await page.getByRole('button', { name: 'Analyze this posting' }).click()
+      await page.getByRole('button', { name: ANALYZE }).click()
 
       await expect(page.getByText('The agent asks for your CV')).toBeVisible({ timeout: 240_000 })
       await page.getByLabel('CV file').setInputFiles({

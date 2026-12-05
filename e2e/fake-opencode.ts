@@ -18,6 +18,8 @@ export type FakeOpencode = {
   revokeTokens: () => void
   /** Ends the handoff that waits on the user, as browse does when they click Continue (`continued`) or close the tab. */
   finishHandoff: (outcome?: string) => void
+  /** The status of browse's MCP server in `GET /api/mcp`; null when opencode has no server by that name. */
+  setBrowse: (status: { status: string; error?: string } | null) => void
   close: () => Promise<void>
 }
 
@@ -218,6 +220,7 @@ export async function startFakeOpencode(): Promise<FakeOpencode> {
   const streams = new Set<{ response: ServerResponse; types: string[] }>()
   let loadsWorkspace = true
   let endHandoff: ((outcome: string) => void) | undefined
+  let browse: { status: string; error?: string } | null = { status: 'connected' }
 
   function emit(type: string, data: Record<string, unknown>, directory?: string) {
     const event = {
@@ -564,6 +567,8 @@ export async function startFakeOpencode(): Promise<FakeOpencode> {
 
     if (path === '/api/info') {
       json(response, 200, { version: '2.3.2', pid: 1, urls: [], paths: { tmp: '/tmp' } })
+    } else if (path === '/api/mcp') {
+      json(response, 200, { location, data: browse ? [{ name: 'browse', status: browse }] : [] })
     } else if (path === '/api/model') {
       json(response, 200, { location, data: MODELS })
     } else if (path === '/api/model/default') {
@@ -775,6 +780,9 @@ export async function startFakeOpencode(): Promise<FakeOpencode> {
     },
     revokeTokens: () => tokens.clear(),
     finishHandoff: (outcome = 'continued') => endHandoff?.(outcome),
+    setBrowse: (status) => {
+      browse = status
+    },
     close: () => {
       for (const stream of streams) stream.response.end()
       server.closeAllConnections()

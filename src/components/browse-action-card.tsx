@@ -1,11 +1,16 @@
 import { i18n } from '#i18n'
-import { type ApprovalReason, ApprovalRequest } from '@/components/lime/ai/approval-request'
+import {
+  type ApprovalChoice,
+  type ApprovalReason,
+  ApprovalRequest,
+} from '@/components/lime/ai/approval-request'
 import {
   type BrowseAction,
   type BrowseRequest,
   type SensitiveReason,
   type Target,
   hostOf,
+  isMinor,
   targetText,
 } from '@/lib/browse/actions'
 
@@ -182,11 +187,14 @@ export function BrowseActionCard({
   request,
   pending,
   onReply,
+  allowApplication,
 }: {
   request: BrowseRequest
   /** The answer on its way. */
-  pending?: 'approve' | 'decline'
-  onReply: (decision: 'once' | 'reject') => void
+  pending?: ApprovalChoice
+  onReply: (choice: ApprovalChoice) => void
+  /** Offers "Allow for this application", which a sensitive action never does. */
+  allowApplication: boolean
 }) {
   const { url, reasons } = request
   const [first] = reasons
@@ -197,10 +205,14 @@ export function BrowseActionCard({
       warning={first && warningText(first)}
       reasons={whyReasons(request)}
       pending={pending}
-      onApprove={() => onReply('once')}
-      onDecline={() => onReply('reject')}
+      onApprove={() => onReply('approve')}
+      onApproveAlways={
+        allowApplication && isMinor(request) ? () => onReply('approveAlways') : undefined
+      }
+      onDecline={() => onReply('decline')}
       labels={{
         approve: i18n.t('browseActions.allow'),
+        approveAlways: i18n.t('browseActions.allowApplication'),
         decline: i18n.t('browseActions.refuse'),
         why: i18n.t('browseActions.why'),
       }}

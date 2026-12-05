@@ -18,6 +18,8 @@ type ChatInputProps = Omit<React.ComponentProps<'form'>, 'onSubmit' | 'onChange'
   /** The last message is still being sent: the field stays editable, but nothing is sent. */
   pending?: boolean
   actions?: React.ReactNode
+  /** Short text before Send, where Lime's chat input shows its amount. */
+  status?: React.ReactNode
   labels?: ChatInputLabels
 }
 
@@ -40,6 +42,7 @@ function ChatInput({
   disabled,
   pending,
   actions,
+  status,
   labels,
   className,
   ...props
@@ -118,6 +121,11 @@ function ChatInput({
           !actions && 'ps-2.5',
         )}
       />
+      {status && (
+        <span data-slot="chat-input-status" className="mb-1.5 shrink-0">
+          {status}
+        </span>
+      )}
       {running ? (
         <Button
           type="button"

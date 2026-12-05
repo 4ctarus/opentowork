@@ -1,7 +1,10 @@
 import type { ChatMessage, ChatPart, PermissionRequest } from '../chat/state'
 
+/** The name `browse install` gives its MCP server in opencode's configuration. */
+export const BROWSE_SERVER = 'browse'
+
 /** opencode names the tools of an MCP server `<server>_<tool>`: browse's are `browse_click`, `browse_snapshot`… */
-const BROWSE_PREFIX = 'browse_'
+const BROWSE_PREFIX = `${BROWSE_SERVER}_`
 
 /** The name of a browse tool without its prefix (`click`), or undefined for another tool. */
 export function browseTool(name: string): string | undefined {
@@ -202,12 +205,27 @@ function findElement(calls: readonly ToolPart[], tab: string | undefined, ref: s
   return undefined
 }
 
+/** The page a browse call ended on, when its result says. */
+function resultUrl(call: ToolPart): string | undefined {
+  const url = outputJson(call)?.url
+  return typeof url === 'string' ? url : undefined
+}
+
 /** The page the tab last showed: the `url` of browse's newest result for the tab. */
 export function urlOf(calls: readonly ToolPart[], tab: string | undefined): string | undefined {
   if (tab === undefined) return undefined
   for (const call of calls) {
-    const url = tabOf(call) === tab ? outputJson(call)?.url : undefined
-    if (typeof url === 'string') return url
+    const url = tabOf(call) === tab ? resultUrl(call) : undefined
+    if (url) return url
+  }
+  return undefined
+}
+
+/** The page the agent last acted on in the chat, in any tab: the `url` of browse's newest result. */
+export function lastBrowseUrl(messages: readonly ChatMessage[]): string | undefined {
+  for (const call of browseCalls(messages)) {
+    const url = resultUrl(call)
+    if (url) return url
   }
   return undefined
 }
@@ -280,6 +298,11 @@ function isEnter(key: string): boolean {
   return /^(numpad)?enter$|^return$/i.test(key.split('+').at(-1) ?? '')
 }
 
+/** Whether an action is minor (decision 0001): nothing makes it sensitive. */
+export function isMinor(request: BrowseRequest): boolean {
+  return request.reasons.length === 0
+}
+
 /** The classes of decision 0001: an action with no reason is minor. */
 export function sensitiveReasons(action: BrowseAction): SensitiveReason[] {
   switch (action.tool) {
@@ -345,11 +368,17 @@ export function targetText(target: Target): string | undefined {
   }
 }
 
+/** The host of an address, for a rule: undefined for an address without one. */
+export function siteOf(url: string | undefined): string | undefined {
+  if (!url) return undefined
+  try {
+    return new URL(url).host || undefined
+  } catch {
+    return undefined
+  }
+}
+
 /** The site of a page, for a line of text: `jobs.example`. */
 export function hostOf(url: string): string {
-  try {
-    return new URL(url).host || url
-  } catch {
-    return url
-  }
+  return siteOf(url) ?? url
 }

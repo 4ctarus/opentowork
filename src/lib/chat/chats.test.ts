@@ -24,6 +24,27 @@ describe('chatsReducer', () => {
     expect(chatsReducer(chats, { type: 'event', event: started('ses_z') })).toBe(chats)
   })
 
+  it('removes a request the panel answered from its chat', () => {
+    const chats = chatsReducer(
+      {},
+      {
+        type: 'set',
+        chat: {
+          ...emptyChat('ses_a'),
+          permissions: [
+            { id: 'per_1', action: 'browse_click', resources: [] },
+            { id: 'per_2', action: 'browse_press', resources: [] },
+          ],
+        },
+      },
+    )
+    const next = chatsReducer(chats, { type: 'answered', sessionID: 'ses_a', requestID: 'per_1' })
+    expect(next.ses_a?.permissions.map((request) => request.id)).toEqual(['per_2'])
+    expect(chatsReducer(chats, { type: 'answered', sessionID: 'ses_z', requestID: 'per_1' })).toBe(
+      chats,
+    )
+  })
+
   it('forgets every chat when cleared', () => {
     const chats = chatsReducer({}, { type: 'set', chat: emptyChat('ses_a') })
     expect(chatsReducer(chats, { type: 'clear' })).toEqual({})

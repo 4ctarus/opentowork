@@ -45,10 +45,10 @@ pnpm build
 4. Choose the workspace folder, `~/opentowork` by default. The panel writes three files there: `AGENTS.md`, the
    agent's instructions; `opencode.jsonc`, the `opentowork` agent, its permissions and its commands; and
    `.opencode/plugins/opentowork.js`, the tools that show results in the panel. opencode loads them by itself.
-5. Open a job posting and click **Analyze this posting**. The panel may read a tab once you clicked the opentowork
-   button in the toolbar while on it, or on every site if you allow it from the panel. It saves the posting to
-   `applications/<date>-<company>-<title>/`, its text in `job.md` and its details in `job.json`, and runs `/analyze`
-   on it.
+5. Open a job posting and click **Analyze the posting on …**, first among the suggestions under the chat. The panel
+   may read a tab once you clicked the opentowork button in the toolbar while on it, or on every site if you allow it
+   from the panel. It saves the posting to `applications/<date>-<company>-<title>/`, its text in `job.md` and its
+   details in `job.json`, and runs `/analyze` on it.
 6. The first time, the agent asks for your CV. Drop the file in the panel: it extracts the text, the agent structures
    it, and you approve the result, saved as `profiles/main/base-cv.md`. The agent then evaluates the posting.
 
