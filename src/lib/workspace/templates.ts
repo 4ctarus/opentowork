@@ -54,6 +54,12 @@ export const JOB_TEXT_FILE = 'job.md'
 /** The agent's evaluation of a posting, with the score the panel computed, in its folder. */
 export const ANALYSIS_FILE = 'analysis.json'
 
+/**
+ * The agent's actions in the browser that the user confirmed or refused, one JSON object a line: in a posting's
+ * folder, or at the top of the workspace for the general chat.
+ */
+export const ACTIONS_FILE = 'actions.jsonl'
+
 /** Where the files of a posting are, relative to the workspace: `applications/<folder>/`. */
 export function applicationPath(folder: string, file?: string): string {
   return file ? `applications/${folder}/${file}` : `applications/${folder}`
@@ -141,8 +147,9 @@ from opencode.
 - Never invent anything about the user: no skill, experience, figure, date or diploma that is not in their CV or that
   they have not told you. When something is missing, ask.
 - Work only with the files of this folder.
-- Never write the base CV, \`job.md\`, \`job.json\` or \`analysis.json\`: the panel does. To change the base CV, propose the
-  changes with \`opentowork_show_cv_review\`, or a whole new version with \`opentowork_show_base_cv\`.
+- Never write the base CV, \`job.md\`, \`job.json\`, \`analysis.json\` or \`actions.jsonl\`: the panel does. To change
+  the base CV, propose the changes with \`opentowork_show_cv_review\`, or a whole new version with
+  \`opentowork_show_base_cv\`.
 - Answer in the user's language. Keep answers short: the panel is narrow.
 - To ask the user something, write the question in your answer.
 
@@ -159,6 +166,21 @@ from opencode.
   the site published (\`title\`, \`company\`, \`location\`, \`salary\`…).
 - \`applications/<folder>/analysis.json\`: the evaluation of that posting, written by the panel from your
   \`opentowork_show_analysis\` call.
+- \`applications/<folder>/actions.jsonl\`: your actions in the browser for that posting that the user allowed or
+  refused (\`actions.jsonl\` at the top of this folder for the others).
+
+## The browser
+
+When the browse tools (\`browse_*\`) are available, use them to read a whole posting and, when the user asks, to fill
+in an application.
+
+- Take a snapshot of the page before you click, and act with the refs of your latest snapshot of that tab: the panel
+  shows the user which element you act on from it.
+- Clicks, key presses, uploads, drags and answers to the page's dialogs wait for the user's approval in the panel. When
+  they refuse, do not try another way: ask them what to do.
+- Never send an application, a form or a payment yourself: fill in the form, then call \`browse_handoff\` so that the
+  user checks it and submits it. The final click is always theirs.
+- Upload only the files the user asked you to send.
 
 ## Display tools
 
@@ -212,7 +234,38 @@ const OPENCODE_CONFIG = `// The opentowork extension wrote this file and replace
         { "action": "edit", "resource": "profiles/*/history/**", "effect": "deny" },
         { "action": "edit", "resource": "applications/*/job.json", "effect": "deny" },
         { "action": "edit", "resource": "applications/*/job.md", "effect": "deny" },
-        { "action": "edit", "resource": "applications/*/analysis.json", "effect": "deny" }
+        { "action": "edit", "resource": "applications/*/analysis.json", "effect": "deny" },
+        { "action": "edit", "resource": "actions.jsonl", "effect": "deny" },
+        { "action": "edit", "resource": "applications/*/actions.jsonl", "effect": "deny" },
+        // browse (decision 0001): reading and typing go through; clicks, keys, uploads, dialogs and drags ask the user
+        // in the panel; running code, watching the tab and changing the browser are denied.
+        { "action": "browse_status", "resource": "*", "effect": "allow" },
+        { "action": "browse_tabs", "resource": "*", "effect": "allow" },
+        { "action": "browse_navigate", "resource": "*", "effect": "allow" },
+        { "action": "browse_snapshot", "resource": "*", "effect": "allow" },
+        { "action": "browse_screenshot", "resource": "*", "effect": "allow" },
+        { "action": "browse_screenshot_diff", "resource": "*", "effect": "allow" },
+        { "action": "browse_wait_for", "resource": "*", "effect": "allow" },
+        { "action": "browse_scroll", "resource": "*", "effect": "allow" },
+        { "action": "browse_fill", "resource": "*", "effect": "allow" },
+        { "action": "browse_type", "resource": "*", "effect": "allow" },
+        { "action": "browse_select", "resource": "*", "effect": "allow" },
+        { "action": "browse_hover", "resource": "*", "effect": "allow" },
+        { "action": "browse_handoff", "resource": "*", "effect": "allow" },
+        { "action": "browse_click", "resource": "*", "effect": "ask" },
+        { "action": "browse_press", "resource": "*", "effect": "ask" },
+        { "action": "browse_upload", "resource": "*", "effect": "ask" },
+        { "action": "browse_dialog", "resource": "*", "effect": "ask" },
+        { "action": "browse_drag", "resource": "*", "effect": "ask" },
+        { "action": "browse_eval", "resource": "*", "effect": "deny" },
+        { "action": "browse_execute", "resource": "*", "effect": "deny" },
+        { "action": "browse_webmcp", "resource": "*", "effect": "deny" },
+        { "action": "browse_network", "resource": "*", "effect": "deny" },
+        { "action": "browse_console", "resource": "*", "effect": "deny" },
+        { "action": "browse_recording", "resource": "*", "effect": "deny" },
+        { "action": "browse_emulate", "resource": "*", "effect": "deny" },
+        { "action": "browse_settings", "resource": "*", "effect": "deny" },
+        { "action": "browse_demonstrate", "resource": "*", "effect": "deny" }
       ]
     }
   },

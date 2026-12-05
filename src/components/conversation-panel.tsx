@@ -27,6 +27,8 @@ function documentTitle(document: ConversationDocument): string {
       return i18n.t('documents.postingDetails')
     case 'analysis':
       return i18n.t('documents.analysis')
+    case 'actions':
+      return i18n.t('documents.actions')
     case 'base-cv':
       return i18n.t('documents.baseCv')
     case 'imported-cv':

@@ -1,4 +1,4 @@
-import { type ChatState, chatFromHistory, type HistoryItem } from '../chat/state'
+import { type ChatState, chatFromHistory, type HistoryItem, permissionRequest } from '../chat/state'
 import { AGENT_ID, type CommandName } from '../workspace/templates'
 import { call, type ModelRef, OpencodeError, type OpencodeClient, send } from './client'
 import type { paths } from './schema'
@@ -124,7 +124,7 @@ export async function loadChat(
   // Pending requests are not in the history.
   return {
     ...chat,
-    permissions: permissions.data.map(({ id, action, resources }) => ({ id, action, resources })),
+    permissions: permissions.data.map(permissionRequest),
   }
 }
 

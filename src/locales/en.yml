@@ -14,6 +14,7 @@ documents:
   posting: Posting
   postingDetails: Posting details
   analysis: Job analysis
+  actions: Browser actions
   baseCv: Base CV
   importedCv: Imported CV file
   criteria: Search criteria
@@ -105,6 +106,36 @@ permissions:
   asked: 'The agent asks to use "$1" on:'
   allowOnce: Allow once
   deny: Deny
+browseActions:
+  label: Browser action
+  quoted: '“$1”'
+  element: element $1
+  point: the point $1, $2
+  focused: the focused element
+  click: Click $1
+  doubleClick: Double-click $1
+  hover: Point at $1
+  drag: Drag $1 onto $2
+  press: Press $1
+  pressIn: Press $1 in $2
+  upload: Upload files with $1
+  dialogAccept: Accept the page's dialog
+  dialogAnswer: Answer the page's dialog with $1
+  dialogDismiss: Dismiss the page's dialog
+  dialogAutoAccept: Accept this tab's next dialogs automatically
+  dialogAutoDismiss: Dismiss this tab's next dialogs automatically
+  dialogAutoOff: Stop answering this tab's dialogs automatically
+  other: Use the browse tool $1
+  sensitive: Check before you allow
+  reasons:
+    submit: 'This button seems to send the form. The final submission is yours: refuse, check the application in the tab, and submit it yourself.'
+    unresolved: The panel did not find this element in what the agent saw of the page. Check the tab before you allow.
+    enter: Enter can send a form.
+    upload: The site receives these files.
+    dialog: 'The page asks a question before it goes on: read it in the tab.'
+    unknown: The panel does not know this browse tool.
+  allow: Allow
+  refuse: Refuse
 markdown:
   close: Close
   copied: Copied

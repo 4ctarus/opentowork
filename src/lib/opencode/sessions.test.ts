@@ -72,8 +72,11 @@ describe('loadChat', () => {
               {
                 id: 'per_1',
                 sessionID: 'ses_1',
-                action: 'webfetch',
-                resources: ['https://a.test'],
+                action: 'browse_click',
+                resources: ['*'],
+                save: ['*'],
+                metadata: { input: { tab: '7', ref: 'e4' } },
+                source: { type: 'tool', messageID: 'msg_2', id: 'call_1' },
               },
             ],
           })
@@ -92,7 +95,13 @@ describe('loadChat', () => {
     const chat = await loadChat(client, 'ses_1')
     expect(chat?.messages.map((message) => message.id)).toEqual(['msg_1', 'msg_2'])
     expect(chat?.permissions).toEqual([
-      { id: 'per_1', action: 'webfetch', resources: ['https://a.test'] },
+      {
+        id: 'per_1',
+        action: 'browse_click',
+        resources: ['*'],
+        input: { tab: '7', ref: 'e4' },
+        callID: 'call_1',
+      },
     ])
     expect(new URL(seen[1]?.url ?? '').search).toBe('?order=desc&limit=100')
   })

@@ -7,6 +7,7 @@ import { type DisplayToolName, findDisplayTool } from './display-tools'
 import { DEFAULT_SESSION_TITLE, type SessionInfo } from './opencode/sessions'
 import type { WorkspaceEntry } from './workspace/files'
 import {
+  ACTIONS_FILE,
   AGENT_ID,
   ANALYSIS_FILE,
   applicationPath,
@@ -50,6 +51,7 @@ export type DocumentKind =
   | 'posting'
   | 'posting-details'
   | 'analysis'
+  | 'actions'
   | 'base-cv'
   | 'imported-cv'
   | 'criteria'
@@ -119,11 +121,13 @@ function fileName(path: string): string {
 }
 
 /** The files the panel writes into a posting's folder. */
-const FILE_KINDS: Partial<Record<string, 'posting' | 'posting-details' | 'analysis'>> = {
-  [JOB_TEXT_FILE]: 'posting',
-  [JOB_FILE]: 'posting-details',
-  [ANALYSIS_FILE]: 'analysis',
-}
+const FILE_KINDS: Partial<Record<string, 'posting' | 'posting-details' | 'analysis' | 'actions'>> =
+  {
+    [JOB_TEXT_FILE]: 'posting',
+    [JOB_FILE]: 'posting-details',
+    [ANALYSIS_FILE]: 'analysis',
+    [ACTIONS_FILE]: 'actions',
+  }
 
 function applicationDocument(path: string): ConversationDocument {
   const name = fileName(path)
@@ -143,6 +147,7 @@ const KIND_ORDER: DocumentKind[] = [
   'posting',
   'posting-details',
   'analysis',
+  'actions',
   'base-cv',
   'imported-cv',
   'criteria',

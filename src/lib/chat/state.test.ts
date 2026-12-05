@@ -179,6 +179,30 @@ describe('applyEvent', () => {
     })
     expect(replied.permissions).toEqual([])
   })
+
+  it('keeps what the tool that asks was called with, and its call', () => {
+    const asked = applyEvent(emptyChat(SESSION), {
+      type: 'permission.asked',
+      data: {
+        id: 'per_1',
+        sessionID: SESSION,
+        action: 'browse_upload',
+        resources: ['*'],
+        save: ['*'],
+        metadata: { input: { tab: '7', ref: 'e3', files: 'C:/cv.pdf' } },
+        source: { type: 'tool', messageID: MESSAGE, id: 'call_1' },
+      },
+    })
+    expect(asked.permissions).toEqual([
+      {
+        id: 'per_1',
+        action: 'browse_upload',
+        resources: ['*'],
+        input: { tab: '7', ref: 'e3', files: 'C:/cv.pdf' },
+        callID: 'call_1',
+      },
+    ])
+  })
 })
 
 describe('chatFromHistory', () => {

@@ -135,6 +135,19 @@ function analysisReply(analysis: typeof ANALYSIS): Reply {
   }
 }
 
+type PermissionRequest = { id: string; action: string; resources: string[] } & Record<
+  string,
+  unknown
+>
+
+/** The application form of the browse trial, as browse's snapshot shows it. */
+const FORM_SNAPSHOT = [
+  '- heading "Apply: QA Engineer at Acme" [level=1]',
+  '  - textbox "Full name" [ref=e1]',
+  '  - button "Next" [ref=e4]',
+  '  - button "Submit application" [ref=e6]',
+].join('\n')
+
 type Session = {
   id: string
   directory: string
@@ -147,8 +160,8 @@ type Session = {
   outcome?: string
   /** Ends the running turn early. */
   interrupt?: () => void
-  /** The pending permission request, and how to answer it. */
-  pending?: { id: string; action: string; resources: string[]; reply: (decision: string) => void }
+  /** The pending permission request, as opencode gives it, and how to answer it. */
+  pending?: { request: PermissionRequest; reply: (decision: string) => void }
 }
 
 let counter = 0
@@ -234,7 +247,9 @@ export async function startFakeOpencode(): Promise<FakeOpencode> {
 
   /**
    * The stand-in agent. It reasons, writes, then calls the display tool, as opencode streams it. A prompt containing
-   * "slowly" keeps writing until it is interrupted; one containing "permission" first asks to fetch a page.
+   * "slowly" keeps writing until it is interrupted; one containing "permission" first asks to fetch a page; one
+   * containing "browse" first takes a snapshot of a form with browse, then asks to click its "Next" button, or its
+   * "Submit application" button when the prompt also contains "submit".
    */
   async function runTurn(session: Session, text: string, reply: Reply = analysisReply(ANALYSIS)) {
     const sessionID = session.id
@@ -256,6 +271,16 @@ export async function startFakeOpencode(): Promise<FakeOpencode> {
     const message = nextId('msg')
     const content: Record<string, unknown>[] = []
     const ids = { sessionID, assistantMessageID: message }
+    // Like opencode, the history has the message while it is written.
+    session.history.push({
+      id: message,
+      time: { created: Date.now() },
+      type: 'assistant',
+      agent: 'opentowork',
+      content,
+      cost: 0,
+      tokens: { input: 1200, output: 340, reasoning: 0, cache: { read: 0, write: 0 } },
+    })
     emit(
       'session.step.started',
       { ...ids, agent: 'opentowork', model: { id: 'claude-sonnet-5-5', providerID: 'anthropic' } },
@@ -274,14 +299,63 @@ export async function startFakeOpencode(): Promise<FakeOpencode> {
     )
     content.push({ type: 'reasoning', text: 'The user wants an evaluation.' })
 
-    if (text.includes('permission')) {
-      const request = { id: 'per_1', action: 'webfetch', resources: ['https://jobs.example/1'] }
+    const ask = async (request: PermissionRequest) => {
       emit('permission.asked', { ...request, sessionID }, at)
       const decision = await new Promise<string>((resolve) => {
-        session.pending = { ...request, reply: resolve }
+        session.pending = { request, reply: resolve }
       })
       session.pending = undefined
       emit('permission.replied', { sessionID, requestID: request.id, reply: decision }, at)
+      return decision
+    }
+    const callTool = (name: string, input: unknown) => {
+      const call = { ...ids, id: nextId('call') }
+      emit('session.tool.input.started', { ...call, name }, at)
+      emit('session.tool.called', { ...call, input, executed: false }, at)
+      return {
+        id: call.id,
+        succeed: (output: string) => {
+          const result = [{ type: 'text', text: output }]
+          emit('session.tool.success', { ...call, content: result, executed: false }, at)
+          content.push({
+            type: 'tool',
+            id: call.id,
+            name,
+            state: { status: 'completed', input, content: result },
+          })
+        },
+        fail: (message: string) => {
+          emit('session.tool.failed', { ...call, error: { message }, executed: false }, at)
+          content.push({
+            type: 'tool',
+            id: call.id,
+            name,
+            state: { status: 'error', input, error: { message } },
+          })
+        },
+      }
+    }
+
+    if (text.includes('permission')) {
+      await ask({ id: 'per_1', action: 'webfetch', resources: ['https://jobs.example/1'] })
+    }
+    if (text.includes('browse')) {
+      callTool('browse_snapshot', { tab: '7' }).succeed(FORM_SNAPSHOT)
+      const input = { tab: '7', ref: text.includes('submit') ? 'e6' : 'e4' }
+      const click = callTool('browse_click', input)
+      const decision = await ask({
+        id: nextId('per'),
+        action: 'browse_click',
+        resources: ['*'],
+        save: ['*'],
+        metadata: { input },
+        source: { type: 'tool', messageID: message, id: click.id },
+      })
+      if (decision === 'reject') click.fail('The user rejected permission to use this tool')
+      else
+        click.succeed(
+          JSON.stringify({ clicked: `(${input.ref})`, url: 'https://jobs.example/apply' }),
+        )
     }
 
     emit('session.text.started', { ...ids, ordinal: 0 }, at)
@@ -313,15 +387,6 @@ export async function startFakeOpencode(): Promise<FakeOpencode> {
         state: { status: 'completed', input, content: [{ type: 'text', text: output }] },
       })
     }
-    session.history.push({
-      id: message,
-      time: { created: Date.now() },
-      type: 'assistant',
-      agent: 'opentowork',
-      content,
-      cost: 0,
-      tokens: { input: 1200, output: 340, reasoning: 0, cache: { read: 0, write: 0 } },
-    })
     emit('session.usage.updated', {
       sessionID,
       cost: 0.0123,
@@ -603,16 +668,7 @@ export async function startFakeOpencode(): Promise<FakeOpencode> {
     } else if (session && sessionRoute?.[2] === '/permission' && request.method === 'GET') {
       const { pending } = session
       json(response, 200, {
-        data: pending
-          ? [
-              {
-                id: pending.id,
-                sessionID: session.id,
-                action: pending.action,
-                resources: pending.resources,
-              },
-            ]
-          : [],
+        data: pending ? [{ ...pending.request, sessionID: session.id }] : [],
       })
     } else if (session && sessionRoute?.[2] === '/prompt' && request.method === 'POST') {
       const { text } = JSON.parse(await readBody(request)) as { text: string }

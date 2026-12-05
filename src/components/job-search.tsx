@@ -246,6 +246,8 @@ export function JobSearch({
             ref={chatView}
             connection={connection}
             client={client}
+            directory={directory}
+            folder={application?.folder}
             sessionID={sessionID}
             chat={chat}
             dispatch={dispatch}

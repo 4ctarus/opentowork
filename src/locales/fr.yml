@@ -14,6 +14,7 @@ documents:
   posting: Offre
   postingDetails: Détails de l'offre
   analysis: Analyse de l'offre
+  actions: Actions dans le navigateur
   baseCv: CV de base
   importedCv: Fichier du CV importé
   criteria: Critères de recherche
@@ -105,6 +106,36 @@ permissions:
   asked: "L'agent demande à utiliser « $1 » sur :"
   allowOnce: Autoriser une fois
   deny: Refuser
+browseActions:
+  label: Action dans le navigateur
+  quoted: « $1 »
+  element: l'élément $1
+  point: le point $1, $2
+  focused: l'élément actif
+  click: Cliquer sur $1
+  doubleClick: Double-cliquer sur $1
+  hover: Survoler $1
+  drag: Glisser $1 sur $2
+  press: Appuyer sur $1
+  pressIn: Appuyer sur $1 dans $2
+  upload: Envoyer des fichiers avec $1
+  dialogAccept: Accepter la boîte de dialogue de la page
+  dialogAnswer: Répondre $1 à la boîte de dialogue de la page
+  dialogDismiss: Fermer la boîte de dialogue de la page
+  dialogAutoAccept: Accepter automatiquement les prochaines boîtes de dialogue de cet onglet
+  dialogAutoDismiss: Fermer automatiquement les prochaines boîtes de dialogue de cet onglet
+  dialogAutoOff: Ne plus répondre automatiquement aux boîtes de dialogue de cet onglet
+  other: Utiliser l'outil browse $1
+  sensitive: À vérifier avant d'autoriser
+  reasons:
+    submit: "Ce bouton semble envoyer le formulaire. L'envoi final vous revient : refusez, vérifiez la candidature dans l'onglet et envoyez-la vous-même."
+    unresolved: Le panneau n'a pas trouvé cet élément dans ce que l'agent a vu de la page. Vérifiez l'onglet avant d'autoriser.
+    enter: Entrée peut envoyer un formulaire.
+    upload: Le site reçoit ces fichiers.
+    dialog: "La page pose une question avant de continuer : lisez-la dans l'onglet."
+    unknown: Le panneau ne connaît pas cet outil de browse.
+  allow: Autoriser
+  refuse: Refuser
 markdown:
   close: Fermer
   copied: Copié

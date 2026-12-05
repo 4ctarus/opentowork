@@ -101,6 +101,67 @@ test.describe('chat with a stand-in opencode', () => {
     await expect(page.getByText('The agent asks to use "webfetch" on:')).toHaveCount(0)
     await expect(page.getByRole('region', { name: /^Analysis: / })).toBeVisible()
   })
+
+  /** The lines of the general chat's `actions.jsonl`, once there are `count`. */
+  async function actionLog(count: number): Promise<Record<string, unknown>[]> {
+    const read = () =>
+      (opencode.files.get(`${WORKSPACE}/actions.jsonl`) ?? '')
+        .split('\n')
+        .filter(Boolean)
+        .map((line) => JSON.parse(line) as Record<string, unknown>)
+    await expect.poll(() => read().length).toBe(count)
+    return read()
+  }
+
+  test('shows the element a browser action acts on, and logs who allowed it', async ({ page }) => {
+    await page.getByLabel('Message').fill('Fill in the form with browse')
+    await page.getByRole('button', { name: 'Send' }).click()
+    const card = page.getByRole('region', { name: 'Browser action' })
+    await expect(card.getByRole('heading', { name: 'Click “Next”' })).toBeVisible()
+    await expect(card.getByText('button "Next" (e4)')).toBeVisible()
+    await expect(card.getByText('Check before you allow')).toHaveCount(0)
+    await card.getByRole('button', { name: 'Allow' }).click()
+    await expect(card).toHaveCount(0)
+    await expect(page.getByRole('region', { name: /^Analysis: / })).toBeVisible()
+    expect(await actionLog(1)).toEqual([
+      expect.objectContaining({
+        tool: 'click',
+        target: 'button "Next" (e4)',
+        reasons: [],
+        decision: 'allowed',
+        by: 'user',
+        input: { tab: '7', ref: 'e4' },
+      }),
+    ])
+  })
+
+  test('warns before a click on a button that seems to send the form', async ({ page }) => {
+    await page.getByLabel('Message').fill('Fill in the form with browse and submit it')
+    await page.getByRole('button', { name: 'Send' }).click()
+    const card = page.getByRole('region', { name: 'Browser action' })
+    await expect(card.getByRole('heading', { name: 'Click “Submit application”' })).toBeVisible()
+    await expect(card.getByText('Check before you allow')).toBeVisible()
+    await expect(card.getByText(/The final submission is yours/)).toBeVisible()
+    await card.getByRole('button', { name: 'Refuse' }).click()
+    await expect(card).toHaveCount(0)
+    expect(await actionLog(1)).toEqual([
+      expect.objectContaining({
+        target: 'button "Submit application" (e6)',
+        reasons: ['submit'],
+        decision: 'refused',
+      }),
+    ])
+  })
+
+  test('shows a pending browser action again when the panel reopens', async ({ page }) => {
+    await page.getByLabel('Message').fill('Fill in the form with browse')
+    await page.getByRole('button', { name: 'Send' }).click()
+    const card = page.getByRole('region', { name: 'Browser action' })
+    await expect(card.getByRole('heading', { name: 'Click “Next”' })).toBeVisible()
+    await page.reload()
+    await expect(card.getByRole('heading', { name: 'Click “Next”' })).toBeVisible()
+    await expect(card.getByText('button "Next" (e4)')).toBeVisible()
+  })
 })
 
 test.describe('analyzing the posting in the active tab, with a stand-in opencode', () => {

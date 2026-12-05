@@ -67,6 +67,7 @@ describe('conversationDocuments', () => {
           { path: `${folder}/analysis.json`, type: 'file' },
           { path: `${folder}/job.json`, type: 'file' },
           { path: `${folder}/job.md`, type: 'file' },
+          { path: `${folder}/actions.jsonl`, type: 'file' },
         ],
         [`${folder}/tailored`]: [{ path: `${folder}/tailored/cv.md`, type: 'file' }],
       }),
@@ -76,6 +77,7 @@ describe('conversationDocuments', () => {
       ['job.md', 'posting'],
       ['job.json', 'posting-details'],
       ['analysis.json', 'analysis'],
+      ['actions.jsonl', 'actions'],
       ['notes.md', 'file'],
       ['cv.md', 'file'],
     ])

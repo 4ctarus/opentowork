@@ -31,6 +31,8 @@ Playwright runs the end-to-end tests on the built extension.
   `job.json`.
 - `src/lib/applications.ts`: the analyzed postings: their folder, their conversation, `job.md`, `job.json` and
   `analysis.json`.
+- `src/lib/browse/`: the agent's browser actions that ask the user: naming their target from browse's snapshots,
+  telling minor from sensitive ones, and logging the user's decisions in `actions.jsonl`.
 - `src/lib/conversations.ts`: what the History and Documents show: the workspace's conversations, and the steps and
   files of each.
 - `src/lib/workspace/`: the files the panel writes into the workspace folder, and how it checks opencode loaded them.

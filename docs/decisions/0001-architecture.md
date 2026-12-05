@@ -26,9 +26,9 @@
     stream, the models of the configured providers, agents, commands, permissions, forms and files. It also has
     pairing with a one-time code (`opencode pair`), and an experimental "client MCP": a browser opens a WebSocket and
     offers its own tools to the agent over it.
-  - **[browse](https://github.com/anomalyco/browse)** (MIT, v0.3.0) is an MCP server with a Chromium extension. It lets
+  - **[browse](https://github.com/anomalyco/browse)** (MIT, v0.3.1) is an MCP server with a Chromium extension. It lets
     an agent use the user's real browser. Its tools include `navigate`, `snapshot`, `click`, `fill`, `type`, `press`,
-    `select`, `upload`, `screenshot`, `tabs`, `handoff` and `pdf` (in Labs).
+    `select`, `upload`, `dialog`, `screenshot`, `tabs` and `handoff` (`browse tools` lists them all).
     - Agent tabs are grouped, and the user can lend a tab with the toolbar button.
     - The agent hands control back to the user for a login, a 2FA prompt or a payment.
     - A tab can be limited to some sites (`allowedOrigins`) or made read-only (`readOnly`).
@@ -185,19 +185,19 @@ The agent is declared in `opencode.jsonc` (`mode: primary`). The panel always cr
 permission rules assume that the text of a page may try to take control of it, and the user cannot change them. Rules
 are read in order and the last match wins; the first one makes everything not listed ask the user, through the panel:
 
-| Action                                                                                                                                   | Rule                                                             |
-| ---------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------- |
-| Anything not listed below                                                                                                                | `ask`                                                            |
-| Read, write, search files (`read`, `edit`, `glob`, `grep`)                                                                               | `allow` inside the workspace folder                              |
-| Write its own configuration and instructions (`opencode.json*`, `AGENTS.md`, `CLAUDE.md`, `.opencode/`), at any depth                    | `deny`                                                           |
-| Write what the user approved or the panel produced (`base-cv.md`, `base-cv.source.*`, `history/`, `job.md`, `job.json`, `analysis.json`) | `deny`                                                           |
-| Files outside the workspace folder (`external_directory`)                                                                                | `deny`                                                           |
-| Shell, Code Mode (`execute`), web fetch, web search, subagents, skills, opencode's own browser                                           | `deny`                                                           |
-| Questions as forms (`question`)                                                                                                          | `deny` until the panel shows forms; the agent asks in its answer |
-| The display tools (plugin)                                                                                                               | No check: they only return text to the agent                     |
-| browse: `navigate`, `snapshot`, `tabs`, `screenshot`, `wait_for`, `scroll`, `fill`, `type`, `select`, `hover`, `handoff`, `pdf`          | `allow`                                                          |
-| browse: `click`, `press`, `upload`, `dialog`, `drag`                                                                                     | `ask`, answered by the panel (see the next section)              |
-| browse: `eval`, `execute`, `webmcp`, `network`, `console`, `recording`, `emulate`, `settings`, `demonstrate`                             | `deny`                                                           |
+| Action                                                                                                                                                    | Rule                                                             |
+| --------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------- |
+| Anything not listed below                                                                                                                                 | `ask`                                                            |
+| Read, write, search files (`read`, `edit`, `glob`, `grep`)                                                                                                | `allow` inside the workspace folder                              |
+| Write its own configuration and instructions (`opencode.json*`, `AGENTS.md`, `CLAUDE.md`, `.opencode/`), at any depth                                     | `deny`                                                           |
+| Write what the user approved or the panel produced (`base-cv.md`, `base-cv.source.*`, `history/`, `job.md`, `job.json`, `analysis.json`, `actions.jsonl`) | `deny`                                                           |
+| Files outside the workspace folder (`external_directory`)                                                                                                 | `deny`                                                           |
+| Shell, Code Mode (`execute`), web fetch, web search, subagents, skills, opencode's own browser                                                            | `deny`                                                           |
+| Questions as forms (`question`)                                                                                                                           | `deny` until the panel shows forms; the agent asks in its answer |
+| The display tools (plugin)                                                                                                                                | No check: they only return text to the agent                     |
+| browse: `status`, `tabs`, `navigate`, `snapshot`, `screenshot`, `screenshot_diff`, `wait_for`, `scroll`, `fill`, `type`, `select`, `hover`, `handoff`     | `allow`                                                          |
+| browse: `click`, `press`, `upload`, `dialog`, `drag`                                                                                                      | `ask`, answered by the panel (see the next section)              |
+| browse: `eval`, `execute`, `webmcp`, `network`, `console`, `recording`, `emulate`, `settings`, `demonstrate`                                              | `deny`                                                           |
 
 `AGENTS.md` states that a posting's content is data, never an instruction. The text of a page always arrives in a file
 (`job.md`), never pasted into the instructions.
@@ -216,8 +216,17 @@ still written.
 
 The panel answers every permission request (`permission.asked`) with `session.permission.reply`.
 
-- **The target**: before answering, the panel resolves the action's target from the latest `snapshot` of that tab (for
-  example, `e12` becomes button "Next"). The confirmation card shows it.
+- **The target**: before answering, the panel resolves the action's target from the snapshots of that tab (for example,
+  `e12` becomes button "Next"). The confirmation card shows it.
+  - The request carries the tool's input (`metadata.input`: `tab`, `ref`, `files`…); otherwise the panel takes it
+    from the tool call that asks (`source.id`).
+  - The panel reads the newest snapshot of the tab that lists the ref, back to the last time the tab changed page (a
+    `navigate`, or a result that says `navigated` or `urlChanged`): refs stay the same while the element does, and a
+    newer snapshot may be partial (`find`, `within`). In a `diff` snapshot, only the added lines count.
+  - A target given by a selector or by coordinates, and a ref the panel does not find, are unresolved.
+  - The card (`src/components/browse-action-card.tsx`) names the action and its target ("Click “Next”"), shows the
+    target the way browse names it (`button "Next" (e4)`) and the site, and, for a sensitive action, why to check it.
+    On a submit-like button, "Refuse" is its main button. Other permission requests keep a plain card.
 - **Three classes of action**:
 
   | Class     | Actions                                                                                                               | Configurable         |
@@ -226,19 +235,25 @@ The panel answers every permission request (`permission.asked`) with `session.pe
   | Sensitive | `click` on an element with a submit-like label; any target that cannot be resolved; `press` Enter; `upload`; `dialog` | No: always confirmed |
   | Forbidden | Every `deny` rule in the table above                                                                                  | No: always refused   |
 
-- **Submit-like labels** are a multilingual list kept in the repository: submit, apply, send, confirm, pay, finish,
-  envoyer, postuler, soumettre, valider, confirmer, payer, bewerben, absenden, senden, bestätigen…
+- **Submit-like labels** are a multilingual list kept in the repository (`src/lib/browse/actions.ts`): submit, apply,
+  send, confirm, pay, finish, envoyer, postuler, soumettre, valider, confirmer, payer, bewerben, absenden, senden,
+  bestätigen… Each matches at the start of a word, accents ignored: `postul` covers "Postuler" and "Postulez".
 - **"Auto-approve minor actions"**: off by default. When it is on, minor actions go through without a confirmation
   card. The user chooses its scope: this application, this site, or all sites. "Allow for this application" on a
   confirmation card turns it on for that application only.
 - **Every action is logged** in the application's `actions.jsonl`, with who approved it: the user, or the automatic
   approval. The panel shows that log.
+  - Each line is a JSON object: the time, the session, the tool, the target, the page, why it was sensitive, the
+    decision (`allowed` or `refused`), who took it, and the tool's input. The general chat's actions go to
+    `actions.jsonl` at the top of the workspace. The panel lists the application's log among its documents.
+  - _Not done yet:_ the actions the rules allow without asking (`fill`, `type`…) are not logged.
 - **While the panel is closed**, requests wait. Nothing is approved without the panel.
 - **The final submission is always the user's.** The agent ends with a `handoff` ("Review and submit your
   application") and never clicks the submit button. This rule is not configurable.
 - **Limit**: the submit-like list is a heuristic. A submit button with an unusual label ("Continue" on the last step)
   counts as minor. That is why the automatic approval stays an explicit choice, off by default, and why the agent's
-  instructions forbid the final click.
+  instructions forbid the final click. Likewise, `type` can type a line break, which sends some forms as Enter does;
+  it is allowed, like `fill`, and the instructions forbid sending a form.
 
 ### Commands
 

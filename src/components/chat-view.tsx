@@ -17,6 +17,7 @@ import {
   ConversationScrollButton,
 } from '@/components/ai-elements/conversation'
 import { AnalysisCard } from '@/components/analysis-card'
+import { BrowseActionCard } from '@/components/browse-action-card'
 import { ConnectionError } from '@/components/connection-error'
 import { BaseCvCard, RequestFileCard } from '@/components/cv-cards'
 import { CvReviewCard } from '@/components/cv-review-card'
@@ -33,9 +34,11 @@ import {
 } from '@/components/lime/ui/collapsible'
 import { Markdown } from '@/components/markdown'
 import { Notice } from '@/components/notice'
+import { type BrowseRequest, browseRequest } from '@/lib/browse/actions'
+import { actionLogEntry, actionsPath, appendActionLog } from '@/lib/browse/log'
 import type { ChatsAction } from '@/lib/chat/chats'
 import { commandOfChatMessage } from '@/lib/chat/commands'
-import type { ChatMessage, ChatPart, ChatState } from '@/lib/chat/state'
+import type { ChatMessage, ChatPart, ChatState, PermissionRequest } from '@/lib/chat/state'
 import type { CvActions } from '@/lib/cv/use-cv-actions'
 import { findDisplayTool } from '@/lib/display-tools'
 import { showAnalysisInput } from '@/lib/display-tools/analysis'
@@ -180,9 +183,11 @@ function ChatMessageView({
 
 function PermissionCard({
   request,
+  pending,
   onReply,
 }: {
-  request: ChatState['permissions'][number]
+  request: PermissionRequest
+  pending: boolean
   onReply: (decision: 'once' | 'reject') => void
 }) {
   return (
@@ -196,10 +201,10 @@ function PermissionCard({
         </ul>
       )}
       <div className="flex flex-wrap gap-2">
-        <Button size="sm" variant="solid" onClick={() => onReply('once')}>
+        <Button size="sm" variant="solid" disabled={pending} onClick={() => onReply('once')}>
           {i18n.t('permissions.allowOnce')}
         </Button>
-        <Button size="sm" variant="outline" onClick={() => onReply('reject')}>
+        <Button size="sm" variant="outline" disabled={pending} onClick={() => onReply('reject')}>
           {i18n.t('permissions.deny')}
         </Button>
       </div>
@@ -235,6 +240,8 @@ function Usage({ usage }: { usage: NonNullable<ChatState['usage']> }) {
 export function ChatView({
   connection,
   client,
+  directory,
+  folder,
   sessionID,
   chat,
   dispatch,
@@ -246,6 +253,9 @@ export function ChatView({
 }: {
   connection: Connection
   client: OpencodeClient
+  directory: string
+  /** The folder of the conversation's posting, whose `actions.jsonl` logs the browser actions; none for the general chat. */
+  folder?: string
   sessionID: string | null
   chat: ChatState | undefined
   dispatch: Dispatch<ChatsAction>
@@ -301,9 +311,33 @@ export function ChatView({
     },
   })
   const stop = useMutation({ mutationFn: (id: string) => interruptSession(client, id) })
+  // The requests answered: their cards go before opencode says so.
+  const [replied, setReplied] = useState<ReadonlySet<string>>(new Set())
   const reply = useMutation({
-    mutationFn: ({ id, decision }: { id: string; decision: 'once' | 'reject' }) =>
-      replyPermission(client, chat?.sessionID ?? '', id, decision),
+    mutationFn: async ({
+      request,
+      decision,
+      browse,
+    }: {
+      request: PermissionRequest
+      decision: 'once' | 'reject'
+      browse?: BrowseRequest
+    }) => {
+      const id = chat?.sessionID ?? ''
+      await replyPermission(client, id, request.id, decision)
+      setReplied((ids) => new Set(ids).add(request.id))
+      if (browse)
+        await appendActionLog(
+          client,
+          directory,
+          actionsPath(folder),
+          actionLogEntry(browse, {
+            sessionID: id,
+            decision: decision === 'once' ? 'allowed' : 'refused',
+            at: new Date(),
+          }),
+        )
+    },
   })
 
   const messages = chat?.messages ?? []
@@ -349,13 +383,29 @@ export function ChatView({
               <p>{i18n.t('chat.failed', [chat.outcome.message])}</p>
             </Notice>
           )}
-          {chat?.permissions.map((request) => (
-            <PermissionCard
-              key={request.id}
-              request={request}
-              onReply={(decision) => reply.mutate({ id: request.id, decision })}
-            />
-          ))}
+          {chat?.permissions
+            .filter((request) => !replied.has(request.id))
+            .map((request) => {
+              const browse = browseRequest(request, messages)
+              const pending = reply.isPending && reply.variables.request.id === request.id
+              const onReply = (decision: 'once' | 'reject') =>
+                reply.mutate({ request, decision, browse })
+              return browse ? (
+                <BrowseActionCard
+                  key={request.id}
+                  request={browse}
+                  pending={pending}
+                  onReply={onReply}
+                />
+              ) : (
+                <PermissionCard
+                  key={request.id}
+                  request={request}
+                  pending={pending}
+                  onReply={onReply}
+                />
+              )
+            })}
         </ConversationContent>
         <ConversationScrollButton />
       </Conversation>
