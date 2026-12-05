@@ -4,10 +4,11 @@ import { type ReactNode, useId } from 'react'
 import { i18n } from '#i18n'
 import { ConnectionError } from '@/components/connection-error'
 import { commandLabel, displayToolLabel } from '@/components/labels'
-import { Download, Icon, MagicWand, TaskView } from '@/components/lime/icon'
+import { Download, Icon, Launch, MagicWand, TaskView } from '@/components/lime/icon'
 import { List, ListItem } from '@/components/lime/ui/list'
 import { Notice } from '@/components/notice'
 import type { ApplicationRecord } from '@/lib/applications'
+import { hostOf } from '@/lib/browse/actions'
 import type { ChatState } from '@/lib/chat/state'
 import {
   type ConversationDocument,
@@ -64,7 +65,10 @@ async function saveFile(blob: Blob, name: string) {
 
 class MissingFileError extends Error {}
 
-/** What the conversation did and made: its steps, which take the conversation to them, and its documents, which download. */
+/**
+ * What the conversation is about and what it did and made: its posting, which opens, its steps, which take the
+ * conversation to them, and its documents, which download.
+ */
 export function ConversationPanel({
   connection,
   queryKey,
@@ -109,6 +113,25 @@ export function ConversationPanel({
 
   return (
     <div className="flex flex-col gap-6">
+      {application && (
+        <section aria-labelledby={`${id}-source`} className="flex flex-col gap-2">
+          <h2 id={`${id}-source`} className="text-base font-semibold">
+            {i18n.t('source.title')}
+          </h2>
+          <List className="-mx-4">
+            <ListItem
+              href={application.url}
+              target="_blank"
+              chevron={false}
+              title={hostOf(application.url)}
+              description={application.title}
+              trailing={
+                <Icon icon={Launch} label={i18n.t('source.newTab')} className="text-fg-2" />
+              }
+            />
+          </List>
+        </section>
+      )}
       <section aria-labelledby={`${id}-steps`} className="flex flex-col gap-2">
         <h2 id={`${id}-steps`} className="text-base font-semibold">
           {i18n.t('steps.title')}

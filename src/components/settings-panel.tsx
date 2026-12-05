@@ -1,9 +1,11 @@
 import { useQuery } from '@tanstack/react-query'
 
 import { i18n } from '#i18n'
+import { BrowserSettings } from '@/components/browser-settings'
 import { ConnectionError } from '@/components/connection-error'
 import { Button } from '@/components/lime/ui/button'
 import { ModelPicker } from '@/components/model-picker'
+import { ThemePicker } from '@/components/theme-picker'
 import type { Connection, OpencodeClient } from '@/lib/opencode/client'
 import { getChatModels } from '@/lib/opencode/client'
 import { connectionItem, workspaceItem } from '@/lib/storage'
@@ -56,6 +58,13 @@ export function SettingsPanel({
       ) : (
         <ModelPicker data={models.data} onRetry={() => void models.refetch()} />
       )}
+      <ThemePicker />
+      <BrowserSettings
+        client={client}
+        directory={directory}
+        serverUrl={connection.serverUrl}
+        queryKey={queryKey}
+      />
       <div className="flex flex-wrap gap-2">
         {directory && (
           <Button variant="outline" size="sm" onClick={() => void workspaceItem.setValue(null)}>

@@ -1,4 +1,4 @@
-import type { ChatMessage, ChatPart, ChatState } from '../chat/state'
+import type { ChatMessage, ChatPart } from '../chat/state'
 import { browseCalls, browseTool, isObject, outputJson, tabOf, urlOf } from './actions'
 
 type ToolPart = Extract<ChatPart, { type: 'tool' }>
@@ -56,12 +56,6 @@ export function waitingHandoffs(messages: readonly ChatMessage[]): Handoff[] {
         url: urlOf(calls, tab),
       }
     })
-}
-
-/** Whether the agent waits on the user: a request to answer, or a handoff in a tab while the chat runs. */
-export function waitsOnUser(chat: ChatState | undefined): boolean {
-  if (!chat) return false
-  return chat.permissions.length > 0 || (chat.running && waitingHandoffs(chat.messages).length > 0)
 }
 
 /** How a completed handoff ended; undefined for a result browse did not give. */

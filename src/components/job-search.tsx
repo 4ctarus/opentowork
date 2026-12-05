@@ -1,7 +1,9 @@
 import { type QueryKey, useMutation } from '@tanstack/react-query'
-import { type ReactNode, useRef, useState } from 'react'
+import { type ReactNode, useMemo, useRef, useState } from 'react'
 
 import { i18n } from '#i18n'
+import { AnalyzeError } from '@/components/analyze-error'
+import { ConversationScope } from '@/components/browser-settings'
 import { ChatView, type ChatViewHandle } from '@/components/chat-view'
 import { ConnectionError } from '@/components/connection-error'
 import { ConversationPanel } from '@/components/conversation-panel'
@@ -9,10 +11,9 @@ import { CvFileButton } from '@/components/cv-cards'
 import { HistoryList } from '@/components/history-list'
 import { conversationTitle } from '@/components/labels'
 import { DocumentImport, Icon, TaskView } from '@/components/lime/icon'
-import { Button } from '@/components/lime/ui/button'
+import { Button, Spinner } from '@/components/lime/ui/button'
 import { Card } from '@/components/lime/ui/card'
 import { Notice } from '@/components/notice'
-import { PageBar } from '@/components/page-bar'
 import { PanelHeader, type PanelSheet } from '@/components/panel-header'
 import {
   type ApplicationRecord,
@@ -22,14 +23,15 @@ import {
   saveApplication,
   writePosting,
 } from '@/lib/applications'
-import { waitsOnUser } from '@/lib/browse/handoff'
+import { hostOf, lastBrowseUrl, siteOf } from '@/lib/browse/actions'
+import { autoApprovalItem, withApplication } from '@/lib/browse/auto-approval'
 import { forgetSession, useConversations } from '@/lib/chat/use-conversations'
 import { CvFileError } from '@/lib/cv/extract'
 import { useCvActions } from '@/lib/cv/use-cv-actions'
 import type { Connection, ModelRef, OpencodeClient } from '@/lib/opencode/client'
 import { runCommand } from '@/lib/opencode/sessions'
 import { postingKey } from '@/lib/posting/job'
-import { ALL_SITES, readTab } from '@/lib/posting/tab'
+import { ALL_SITES, isWebPage, readTab } from '@/lib/posting/tab'
 import { useStickyPadding } from '@/lib/use-sticky-padding'
 import { useWidePanel } from '@/lib/use-wide-panel'
 import { applicationPath } from '@/lib/workspace/templates'
@@ -71,6 +73,7 @@ export function JobSearch({
   const {
     where,
     chats,
+    autoApproved,
     dispatch,
     tab,
     tabApplication,
@@ -153,6 +156,50 @@ export function JobSearch({
       )}
     </>
   )
+  // Extensions may not read the browser's own pages; a tab whose address is hidden may become readable.
+  const page = tab && (tab.url === undefined || isWebPage(tab.url)) ? tab : undefined
+  const analyzeFollowUp =
+    page && !analyze.isPending
+      ? {
+          label:
+            tabApplication && tabApplication.key === application?.key
+              ? i18n.t('page.analyzeAgain')
+              : page.url
+                ? i18n.t('page.analyzeOn', [hostOf(page.url)])
+                : i18n.t('page.analyzeTab'),
+          onSelect: () => analyze.mutate(page.id),
+        }
+      : undefined
+  const analyzeFooter = analyze.isPending ? (
+    // In the chips' place, with their page background: it floats over the conversation too.
+    <p className="flex min-h-(--control-sm) items-center gap-2 self-start rounded-panel bg-page px-3 text-sm text-fg-2">
+      <Spinner />
+      {i18n.t('page.reading')}
+    </p>
+  ) : (
+    page &&
+    analyze.error &&
+    analyze.variables === page.id && (
+      <AnalyzeError
+        error={analyze.error}
+        serverUrl={connection.serverUrl}
+        onRetry={() => analyze.mutate(page.id)}
+        onAllowAllSites={() => {
+          // Called from the click itself: the browser asks the user only during a user gesture.
+          void browser.permissions
+            .request({ origins: ALL_SITES })
+            .then((granted) => granted && analyze.mutate(page.id))
+        }}
+      />
+    )
+  )
+  // The site of "This site": where the agent last acted, else the posting's, else the tab's.
+  const lastUrl = useMemo(() => lastBrowseUrl(chat?.messages ?? []), [chat?.messages])
+  const scope = {
+    application,
+    applicationLabel: application && chatTitle(application),
+    site: siteOf(lastUrl) ?? siteOf(application?.url ?? page?.url),
+  }
   const startNewChat = () => {
     setSheet(null)
     void newChat()
@@ -209,35 +256,18 @@ export function JobSearch({
 
       <div className="flex min-w-0 flex-1 flex-col">
         <div ref={panelTop} className="sticky top-0 z-10 bg-page">
-          <PanelHeader
-            title={conversationTitle({ application, title: historyEntry?.title })}
-            description={application?.company}
-            onNewChat={wide ? undefined : startNewChat}
-            sheet={sheet}
-            onSheetChange={setSheet}
-            history={wide ? undefined : historyList}
-            documents={wide ? undefined : panel}
-            settings={settings}
-          />
-          {tab && (
-            <div className="mx-auto w-full max-w-2xl px-4 pb-3">
-              <PageBar
-                tab={tab}
-                analyzed={tabApplication !== undefined}
-                waiting={waitsOnUser(chat)}
-                pending={analyze.isPending}
-                error={analyze.variables === tab.id ? analyze.error : null}
-                serverUrl={connection.serverUrl}
-                onAnalyze={() => analyze.mutate(tab.id)}
-                onAllowAllSites={() => {
-                  // Called from the click itself: the browser asks the user only during a user gesture.
-                  void browser.permissions
-                    .request({ origins: ALL_SITES })
-                    .then((granted) => granted && analyze.mutate(tab.id))
-                }}
-              />
-            </div>
-          )}
+          <ConversationScope value={scope}>
+            <PanelHeader
+              title={conversationTitle({ application, title: historyEntry?.title })}
+              description={application?.company}
+              onNewChat={wide ? undefined : startNewChat}
+              sheet={sheet}
+              onSheetChange={setSheet}
+              history={wide ? undefined : historyList}
+              documents={wide ? undefined : panel}
+              settings={settings}
+            />
+          </ConversationScope>
         </div>
         <main className="mx-auto flex w-full max-w-2xl flex-1 flex-col gap-3 px-4">
           {cvError &&
@@ -253,6 +283,16 @@ export function JobSearch({
             key={general ? 'general' : view.key}
             cv={cv}
             emptyAction={cvActions}
+            followUp={analyzeFollowUp}
+            footer={analyzeFooter}
+            autoApproved={autoApproved}
+            onAllowApplication={
+              application &&
+              (async () => {
+                const settings = await autoApprovalItem.getValue()
+                await autoApprovalItem.setValue(withApplication(settings, application))
+              })
+            }
             ref={chatView}
             connection={connection}
             client={client}

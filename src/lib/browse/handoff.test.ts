@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
-import type { ChatMessage, ChatPart, ChatState } from '../chat/state'
-import { handoffOutcome, waitingHandoffs, waitsOnUser } from './handoff'
+import type { ChatMessage, ChatPart } from '../chat/state'
+import { handoffOutcome, waitingHandoffs } from './handoff'
 
 let calls = 0
 function call(
@@ -80,29 +80,5 @@ describe('handoffOutcome', () => {
       undefined,
     )
     expect(handoffOutcome(call('browse_handoff', {}, 'Done.'))).toBe(undefined)
-  })
-})
-
-describe('waitsOnUser', () => {
-  const state = (fields: Partial<ChatState>): ChatState => ({
-    sessionID: 'ses_1',
-    running: true,
-    permissions: [],
-    messages: [],
-    ...fields,
-  })
-  const waiting = call('browse_handoff', { tab: '7', message: 'Sign in.' }, undefined, 'running')
-
-  it('is true while a request waits, or a handoff in a running chat', () => {
-    expect(
-      waitsOnUser(state({ permissions: [{ id: 'per_1', action: 'browse_click', resources: [] }] })),
-    ).toBe(true)
-    expect(waitsOnUser(state({ messages: chat(waiting) }))).toBe(true)
-  })
-
-  it('is false for a handoff left running in a chat that stopped', () => {
-    expect(waitsOnUser(state({ running: false, messages: chat(waiting) }))).toBe(false)
-    expect(waitsOnUser(state({}))).toBe(false)
-    expect(waitsOnUser(undefined)).toBe(false)
   })
 })

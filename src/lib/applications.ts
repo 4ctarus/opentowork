@@ -29,18 +29,24 @@ export const applicationsItem = storage.defineItem<ApplicationRecord[]>('local:a
 })
 
 export function inWorkspace(
-  record: ApplicationRecord,
+  record: Pick<ApplicationRecord, 'serverUrl' | 'directory'>,
   where: { serverUrl: string; directory: string },
 ): boolean {
   return record.serverUrl === where.serverUrl && record.directory === where.directory
+}
+
+export type ApplicationRef = Pick<ApplicationRecord, 'serverUrl' | 'directory' | 'key'>
+
+export function sameApplication(a: ApplicationRef, b: ApplicationRef): boolean {
+  return inWorkspace(a, b) && a.key === b.key
 }
 
 export function findApplication(
   records: readonly ApplicationRecord[],
   where: { serverUrl: string; directory: string; url: string },
 ): ApplicationRecord | undefined {
-  const key = postingKey(where.url)
-  return records.find((record) => inWorkspace(record, where) && record.key === key)
+  const ref = { ...where, key: postingKey(where.url) }
+  return records.find((record) => sameApplication(record, ref))
 }
 
 /** The title of a posting's conversation in opencode. */
@@ -51,12 +57,7 @@ export function chatTitle(record: Pick<ApplicationRecord, 'title' | 'company'>):
 /** Adds the application, or replaces the one of the same posting. */
 export async function saveApplication(record: ApplicationRecord): Promise<void> {
   const records = await applicationsItem.getValue()
-  const others = records.filter(
-    (other) =>
-      other.serverUrl !== record.serverUrl ||
-      other.directory !== record.directory ||
-      other.key !== record.key,
-  )
+  const others = records.filter((other) => !sameApplication(other, record))
   await applicationsItem.setValue([...others, record])
 }
 

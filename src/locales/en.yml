@@ -31,6 +31,9 @@ documents:
 steps:
   title: Steps
   none: The commands you run and the cards the agent shows appear here.
+source:
+  title: Source
+  newTab: Opens in a new tab
 pairing:
   title: Connect to opencode
   intro: opentowork works with the opencode installed on this computer. Pair it once.
@@ -67,6 +70,36 @@ settings:
   title: Settings
   workspace: Workspace
   changeWorkspace: Change folder
+theme:
+  title: Theme
+  choices:
+    system: Same as the browser
+    light: Light
+    dark: Dark
+browser:
+  title: Browser actions
+  checking: Checking browse…
+  status:
+    connected: Connected
+    pending: Starting
+    disabled: Disabled
+    failed: Failed
+    needsAuth: Needs authorization
+    missing: Not installed
+  help:
+    connected: If the agent says the browser is not paired, pair it with this command.
+    pending: opencode is starting browse.
+    disabled: browse is turned off in opencode's configuration.
+    failed: 'opencode could not start browse: $1'
+    needsAuth: 'browse needs authorization: $1'
+    missing: browse lets the agent fill in applications in this browser. Install it, then restart opencode.
+  autoApprove: Auto-approve minor actions
+  autoApproveHint: Clicks and key presses that send nothing. Sensitive actions are always confirmed.
+  scope: Where
+  scopes:
+    application: This application
+    site: This site
+    all: All sites
 workspace:
   title: Choose the workspace folder
   intro: opentowork keeps your CV, the postings you analyze and your applications as files in one folder, on the computer opencode runs on.
@@ -128,6 +161,7 @@ permissions:
   allowOnce: Allow once
   deny: Deny
 browseActions:
+  allowApplication: Allow for this application
   quoted: '“$1”'
   element: element $1
   point: the point $1, $2
@@ -210,11 +244,9 @@ analysis:
     applyWithCaveats: Apply, with caveats
     skip: Skip
 page:
-  label: This tab
-  thisTab: This tab
-  notWebPage: Not a web page
-  analyze: Analyze this posting
-  analyzeAgain: Analyze again
+  analyzeOn: Analyze the posting on $1
+  analyzeTab: Analyze the posting in this tab
+  analyzeAgain: Analyze this posting again
   reading: Reading the page…
   allowAllSites: Allow on all sites
   errors:

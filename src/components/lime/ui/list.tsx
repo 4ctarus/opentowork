@@ -35,6 +35,7 @@ type ListItemProps = Omit<React.ComponentProps<'li'>, 'title' | 'onClick'> & {
   trailing?: React.ReactNode
   chevron?: boolean
   href?: string
+  target?: React.HTMLAttributeAnchorTarget
   onClick?: React.MouseEventHandler<HTMLButtonElement>
   disabled?: boolean
   menu?: React.ReactNode
@@ -56,6 +57,7 @@ function ListItem({
   trailing,
   chevron,
   href,
+  target,
   onClick,
   disabled,
   menu,
@@ -104,7 +106,13 @@ function ListItem({
       {...props}
     >
       {href && !disabled ? (
-        <a data-slot="list-row" href={href} className={cn(shape, pressable)}>
+        <a
+          data-slot="list-row"
+          href={href}
+          target={target}
+          rel={target ? 'noreferrer' : undefined}
+          className={cn(shape, pressable)}
+        >
           {body}
         </a>
       ) : onClick ? (

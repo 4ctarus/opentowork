@@ -9,7 +9,8 @@ import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '../ui/colla
 
 // Lime's ApprovalRequest (design.how, version of 2026-11-14), adapted to an assistant that acts in a browser rather
 // than moves money: no amount; `warning` takes the place of the line that said the account was short, and leaves
-// Approve on; `pending` names the choice on its way, since Decline waits for opencode too; no Edit; the title and a
+// Approve on; `pending` names the choice on its way, since Decline waits for opencode too; Edit's slot holds an
+// optional second approval (`onApproveAlways`), a secondary button with words, and the buttons wrap; the title and a
 // reason's source wrap rather than truncate, so an action, a path or an element reads whole. The panel removes the card
 // once answered, so it has no approved or declined state.
 //
@@ -26,14 +27,18 @@ type ApprovalReason = {
   source: string
 }
 
+type ApprovalChoice = 'approve' | 'approveAlways' | 'decline'
+
 type ApprovalRequestLabels = {
   approve?: string
+  approveAlways?: string
   decline?: string
   why?: string
 }
 
 const defaultLabels: Required<ApprovalRequestLabels> = {
   approve: 'Approve',
+  approveAlways: 'Always approve',
   decline: 'Decline',
   why: 'Why?',
 }
@@ -47,9 +52,11 @@ type ApprovalRequestProps = Omit<React.ComponentProps<'div'>, 'title'> & {
   warning?: string
   /** More reasons behind a "Why?" under the reason line, each with its source. */
   reasons?: ApprovalReason[]
-  /** The choice on its way: its button shows a spinner and the other turns off. */
-  pending?: 'approve' | 'decline'
+  /** The choice on its way: its button shows a spinner and the others turn off. */
+  pending?: ApprovalChoice
   onApprove?: () => void
+  /** Approves this one and the ones like it from now on. No button without it. */
+  onApproveAlways?: () => void
   onDecline?: () => void
   /** The words on the buttons, for another language or tone. */
   labels?: ApprovalRequestLabels
@@ -62,6 +69,7 @@ function ApprovalRequest({
   reasons,
   pending,
   onApprove,
+  onApproveAlways,
   onDecline,
   labels,
   className,
@@ -70,13 +78,14 @@ function ApprovalRequest({
 }: ApprovalRequestProps) {
   const words = { ...defaultLabels, ...labels }
   const warningId = useId()
+  const blocked = (choice: ApprovalChoice) => pending !== undefined && pending !== choice
   return (
     <Card
       data-slot="approval-request"
       // oxlint-disable-next-line jsx-a11y/prefer-tag-over-role -- Lime names the card as a group; a fieldset is for form fields.
       role="group"
       aria-label={title}
-      className={cn('w-full min-w-0 gap-3 p-4', className)}
+      className={cn('@container w-full min-w-0 gap-3 p-4', className)}
       {...props}
     >
       <div className="flex min-w-0 flex-col gap-1">
@@ -90,20 +99,32 @@ function ApprovalRequest({
         {reasons?.length ? <Reasons reasons={reasons} label={words.why} /> : null}
       </div>
       {children}
-      <div className="flex min-h-(--control-md) items-center gap-2">
+      <div className="flex min-h-(--control-md) flex-wrap items-center gap-2">
         <Button
-          className="min-w-0 flex-1"
+          // Three buttons fit side by side from 28rem; below, Approve takes the first row.
+          className={cn('min-w-0', onApproveAlways ? 'grow basis-full @md:basis-0' : 'flex-1')}
           pending={pending === 'approve'}
-          disabled={pending === 'decline'}
+          disabled={blocked('approve')}
           aria-describedby={warning ? warningId : undefined}
           onClick={onApprove}
         >
           {words.approve}
         </Button>
+        {onApproveAlways && (
+          <Button
+            variant="secondary"
+            className="grow @md:grow-0"
+            pending={pending === 'approveAlways'}
+            disabled={blocked('approveAlways')}
+            onClick={onApproveAlways}
+          >
+            {words.approveAlways}
+          </Button>
+        )}
         <Button
           variant="ghost"
           pending={pending === 'decline'}
-          disabled={pending === 'approve'}
+          disabled={blocked('decline')}
           onClick={onDecline}
         >
           {words.decline}
@@ -135,6 +156,7 @@ function Reasons({ reasons, label }: { reasons: ApprovalReason[]; label: string 
 
 export {
   ApprovalRequest,
+  type ApprovalChoice,
   type ApprovalRequestProps,
   type ApprovalRequestLabels,
   type ApprovalReason,

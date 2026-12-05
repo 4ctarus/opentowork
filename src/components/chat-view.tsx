@@ -23,7 +23,7 @@ import { BaseCvCard, RequestFileCard } from '@/components/cv-cards'
 import { CvReviewCard } from '@/components/cv-review-card'
 import { HandoffCard, handoffStep } from '@/components/handoff-card'
 import { commandLabel, displayToolLabel } from '@/components/labels'
-import { ApprovalRequest } from '@/components/lime/ai/approval-request'
+import { type ApprovalChoice, ApprovalRequest } from '@/components/lime/ai/approval-request'
 import { ChatInput } from '@/components/lime/ai/chat-input'
 import { FollowUps } from '@/components/lime/ai/follow-ups'
 import { Message } from '@/components/lime/ai/message'
@@ -39,7 +39,7 @@ import { Markdown } from '@/components/markdown'
 import { Notice } from '@/components/notice'
 import { type BrowseRequest, browseRequest } from '@/lib/browse/actions'
 import { isHandoff, waitingHandoffs } from '@/lib/browse/handoff'
-import { actionLogEntry, actionsPath, appendActionLog } from '@/lib/browse/log'
+import { answerRequest } from '@/lib/browse/log'
 import type { ChatsAction } from '@/lib/chat/chats'
 import { commandOfChatMessage } from '@/lib/chat/commands'
 import type { ChatMessage, ChatPart, ChatState, PermissionRequest } from '@/lib/chat/state'
@@ -50,7 +50,7 @@ import { showAnalysisInput } from '@/lib/display-tools/analysis'
 import { requestFileInput, showBaseCvInput } from '@/lib/display-tools/cv'
 import { showCvReviewInput } from '@/lib/display-tools/review'
 import type { Connection, OpencodeClient } from '@/lib/opencode/client'
-import { interruptSession, loadChat, replyPermission, sendPrompt } from '@/lib/opencode/sessions'
+import { interruptSession, loadChat, sendPrompt } from '@/lib/opencode/sessions'
 import { useStickyPadding } from '@/lib/use-sticky-padding'
 
 /** What the conversation's steps do with it. */
@@ -206,16 +206,16 @@ function PermissionCard({
   onReply,
 }: {
   request: PermissionRequest
-  pending?: 'approve' | 'decline'
-  onReply: (decision: 'once' | 'reject') => void
+  pending?: ApprovalChoice
+  onReply: (choice: ApprovalChoice) => void
 }) {
   return (
     <ApprovalRequest
       title={i18n.t('permissions.title', [request.action])}
       reason={i18n.t('permissions.reason')}
       pending={pending}
-      onApprove={() => onReply('once')}
-      onDecline={() => onReply('reject')}
+      onApprove={() => onReply('approve')}
+      onDecline={() => onReply('decline')}
       labels={{ approve: i18n.t('permissions.allowOnce'), decline: i18n.t('permissions.deny') }}
     >
       {request.resources.length > 0 && (
@@ -229,10 +229,10 @@ function PermissionCard({
   )
 }
 
-function Usage({ usage }: { usage: NonNullable<ChatState['usage']> }) {
+function usageText(usage: NonNullable<ChatState['usage']>): string | undefined {
   const { input, output, reasoning, cache } = usage.tokens
   const tokens = input + output + reasoning + cache.read + cache.write
-  if (tokens === 0) return null
+  if (tokens === 0) return undefined
   const locale = browser.i18n.getUILanguage()
   const count = new Intl.NumberFormat(locale, { notation: 'compact' }).format(tokens)
   const cost =
@@ -243,11 +243,7 @@ function Usage({ usage }: { usage: NonNullable<ChatState['usage']> }) {
           maximumSignificantDigits: 2,
         }).format(usage.cost)
       : undefined
-  return (
-    <span className="px-2 text-xs text-fg-3 tabular-nums">
-      {cost ? i18n.t('chat.usageWithCost', [count, cost]) : i18n.t('chat.usage', [count])}
-    </span>
-  )
+  return cost ? i18n.t('chat.usageWithCost', [count, cost]) : i18n.t('chat.usage', [count])
 }
 
 /**
@@ -266,6 +262,10 @@ export function ChatView({
   onSessionLost,
   cv,
   emptyAction,
+  followUp,
+  footer,
+  autoApproved,
+  onAllowApplication,
   ref,
 }: {
   connection: Connection
@@ -283,6 +283,14 @@ export function ChatView({
   cv: CvActions
   /** Shown under the empty chat's text. */
   emptyAction?: ReactNode
+  /** A follow-up of the panel's, first among the agent's. */
+  followUp?: { label: string; onSelect: () => void }
+  /** Shown under the follow-ups. */
+  footer?: ReactNode
+  /** The requests "Auto-approve minor actions" answers: no card. */
+  autoApproved: ReadonlySet<string>
+  /** Turns "Auto-approve minor actions" on for the conversation's application; none in the general chat. */
+  onAllowApplication?: () => Promise<void>
   ref?: Ref<ChatViewHandle>
 }) {
   const [text, setText] = useState('')
@@ -326,32 +334,27 @@ export function ChatView({
     },
   })
   const stop = useMutation({ mutationFn: (id: string) => interruptSession(client, id) })
-  // The requests answered: their cards go before opencode says so.
-  const [replied, setReplied] = useState<ReadonlySet<string>>(new Set())
   const reply = useMutation({
     mutationFn: async ({
       request,
-      decision,
+      choice,
       browse,
     }: {
       request: PermissionRequest
-      decision: 'once' | 'reject'
+      choice: ApprovalChoice
       browse?: BrowseRequest
     }) => {
-      const id = chat?.sessionID ?? ''
-      await replyPermission(client, id, request.id, decision)
-      setReplied((ids) => new Set(ids).add(request.id))
-      if (browse)
-        await appendActionLog(
-          client,
-          directory,
-          actionsPath(folder),
-          actionLogEntry(browse, {
-            sessionID: id,
-            decision: decision === 'once' ? 'allowed' : 'refused',
-            at: new Date(),
-          }),
-        )
+      const sessionID = chat?.sessionID ?? ''
+      await answerRequest(client, {
+        directory,
+        folder,
+        sessionID,
+        request,
+        decision: choice === 'decline' ? 'reject' : 'once',
+        browse,
+        onReplied: () => dispatch({ type: 'answered', sessionID, requestID: request.id }),
+      })
+      if (choice === 'approveAlways') await onAllowApplication?.()
     },
   })
 
@@ -362,11 +365,17 @@ export function ChatView({
     message.parts.some((part) => part.type !== 'tool' && part.streaming),
   )
   const error = send.error ?? stop.error ?? reply.error ?? history.error
-  const requests = chat?.permissions.filter((request) => !replied.has(request.id)) ?? []
+  const requests = chat?.permissions.filter((request) => !autoApproved.has(request.id)) ?? []
   // A handoff of a chat that stopped waits on nothing.
   const handoffs = running ? waitingHandoffs(messages) : []
   const waiting = requests.length > 0 || handoffs.length > 0
-  const followUps = running || send.isPending ? [] : latestFollowUps(messages)
+  const idle = !running && !send.isPending
+  const followUps = idle ? latestFollowUps(messages) : []
+  const chip = idle ? followUp?.label : undefined
+  const suggestions = chip
+    ? [chip, ...followUps.filter((suggestion) => suggestion !== chip)]
+    : followUps
+  const usage = chat?.usage && usageText(chat.usage)
 
   return (
     <Conversation ref={conversation}>
@@ -406,18 +415,16 @@ export function ChatView({
           const browse = browseRequest(request, messages)
           const pending =
             reply.isPending && reply.variables.request.id === request.id
-              ? reply.variables.decision === 'once'
-                ? 'approve'
-                : 'decline'
+              ? reply.variables.choice
               : undefined
-          const onReply = (decision: 'once' | 'reject') =>
-            reply.mutate({ request, decision, browse })
+          const onReply = (choice: ApprovalChoice) => reply.mutate({ request, choice, browse })
           return browse ? (
             <BrowseActionCard
               key={request.id}
               request={browse}
               pending={pending}
               onReply={onReply}
+              allowApplication={onAllowApplication !== undefined}
             />
           ) : (
             <PermissionCard
@@ -431,11 +438,6 @@ export function ChatView({
         {handoffs.map((handoff) => (
           <HandoffCard key={handoff.id} handoff={handoff} />
         ))}
-        <FollowUps
-          suggestions={followUps}
-          onSelect={(suggestion) => send.mutate(suggestion)}
-          labels={{ group: i18n.t('chat.followUps') }}
-        />
       </ConversationContent>
 
       {error && (
@@ -451,8 +453,17 @@ export function ChatView({
         />
       )}
 
-      <div ref={composer} className="sticky bottom-0 z-10 flex flex-col gap-1 bg-page pt-2 pb-4">
+      {/* No background: the conversation shows around the follow-ups and the field as it scrolls behind. */}
+      <div ref={composer} className="sticky bottom-0 z-10 flex flex-col gap-2 pt-2 pb-4">
         <ConversationScrollButton className="absolute bottom-full left-1/2 mb-2 -translate-x-1/2" />
+        <FollowUps
+          suggestions={suggestions}
+          onSelect={(suggestion) =>
+            suggestion === chip ? followUp?.onSelect() : send.mutate(suggestion)
+          }
+          labels={{ group: i18n.t('chat.followUps') }}
+        />
+        {footer}
         <ChatInput
           value={text}
           onValueChange={setText}
@@ -463,6 +474,12 @@ export function ChatView({
             })
           }
           pending={send.isPending}
+          className="shadow-menu"
+          status={
+            usage && (
+              <span className="px-1 text-xs whitespace-nowrap text-fg-3 tabular-nums">{usage}</span>
+            )
+          }
           placeholder={i18n.t('chat.placeholder')}
           running={running && chat !== undefined}
           onStop={() => chat && stop.mutate(chat.sessionID)}
@@ -472,7 +489,6 @@ export function ChatView({
             stop: i18n.t('chat.stop'),
           }}
         />
-        {chat?.usage && <Usage usage={chat.usage} />}
       </div>
     </Conversation>
   )

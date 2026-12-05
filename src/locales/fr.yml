@@ -31,6 +31,9 @@ documents:
 steps:
   title: Étapes
   none: Les commandes que vous lancez et les cartes que l'agent affiche apparaissent ici.
+source:
+  title: Source
+  newTab: S'ouvre dans un nouvel onglet
 pairing:
   title: Se connecter à opencode
   intro: opentowork fonctionne avec l'opencode installé sur cet ordinateur. Jumelez-le une fois.
@@ -67,6 +70,36 @@ settings:
   title: Réglages
   workspace: Espace de travail
   changeWorkspace: Changer de dossier
+theme:
+  title: Thème
+  choices:
+    system: Comme le navigateur
+    light: Clair
+    dark: Sombre
+browser:
+  title: Actions dans le navigateur
+  checking: Vérification de browse…
+  status:
+    connected: Connecté
+    pending: Démarrage
+    disabled: Désactivé
+    failed: En échec
+    needsAuth: Autorisation requise
+    missing: Non installé
+  help:
+    connected: Si l'agent dit que le navigateur n'est pas appairé, appairez-le avec cette commande.
+    pending: opencode démarre browse.
+    disabled: browse est désactivé dans la configuration d'opencode.
+    failed: "opencode n'a pas pu démarrer browse : $1"
+    needsAuth: 'browse demande une autorisation : $1'
+    missing: browse permet à l'agent de remplir les candidatures dans ce navigateur. Installez-le, puis redémarrez opencode.
+  autoApprove: Approuver automatiquement les actions mineures
+  autoApproveHint: Les clics et les touches qui n'envoient rien. Les actions sensibles sont toujours confirmées.
+  scope: Où
+  scopes:
+    application: Cette candidature
+    site: Ce site
+    all: Tous les sites
 workspace:
   title: Choisissez le dossier de travail
   intro: opentowork garde votre CV, les offres que vous analysez et vos candidatures sous forme de fichiers dans un dossier, sur l'ordinateur où tourne opencode.
@@ -128,6 +161,7 @@ permissions:
   allowOnce: Autoriser une fois
   deny: Refuser
 browseActions:
+  allowApplication: Autoriser pour cette candidature
   quoted: « $1 »
   element: l'élément $1
   point: le point $1, $2
@@ -210,11 +244,9 @@ analysis:
     applyWithCaveats: Postuler, avec réserves
     skip: Passer
 page:
-  label: Cet onglet
-  thisTab: Cet onglet
-  notWebPage: Pas une page web
-  analyze: Analyser cette offre
-  analyzeAgain: Analyser à nouveau
+  analyzeOn: Analyser l'offre sur $1
+  analyzeTab: Analyser l'offre de cet onglet
+  analyzeAgain: Analyser à nouveau cette offre
   reading: Lecture de la page…
   allowAllSites: Autoriser sur tous les sites
   errors:
