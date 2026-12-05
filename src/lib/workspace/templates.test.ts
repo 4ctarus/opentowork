@@ -6,6 +6,7 @@ import {
   baseCvReplacedAt,
   baseCvSource,
   isBaseCvSource,
+  workspaceTemplate,
 } from './templates'
 
 describe('baseCvReplacedAt', () => {
@@ -28,5 +29,17 @@ describe('isBaseCvSource', () => {
     expect(isBaseCvSource(baseCvSource('pdf'))).toBe(true)
     expect(isBaseCvSource(BASE_CV_TEXT)).toBe(false)
     expect(isBaseCvSource('profiles/main/base-cv.md')).toBe(false)
+  })
+})
+
+describe('workspaceTemplate', () => {
+  it('lets the agent use browse alone among the MCP servers', async () => {
+    const { files } = await workspaceTemplate('')
+    const config = files.find((file) => file.path === 'opencode.jsonc')!.content
+    const lines = config.split('\n').filter((line) => !line.trim().startsWith('//'))
+    expect(JSON.parse(lines.join('\n')).policies).toEqual([
+      { action: 'mcp.use', resource: '*', effect: 'deny' },
+      { action: 'mcp.use', resource: 'browse', effect: 'allow' },
+    ])
   })
 })

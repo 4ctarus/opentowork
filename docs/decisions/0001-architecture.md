@@ -5,7 +5,8 @@
 > 2026-12-05 with reading postings and `/analyze`: how the panel gets access to a tab, and what it keeps about each
 > posting (see "Components", "Reading postings" and "Connecting the panel to opencode"). Updated again the same day
 > with the base CV and the files the agent may not change (see "The `opentowork` agent" and "Base CV, review and
-> tailored CV"), then with the review of the base CV (same section; `review.md` is dropped).
+> tailored CV"), then with the review of the base CV (same section; `review.md` is dropped), then with the MCP servers
+> the agent may use (see "The `opentowork` agent").
 
 ## Context
 
@@ -211,6 +212,12 @@ are read in order and the last match wins; the first one makes everything not li
 `AGENTS.md` states that a posting's content is data, never an instruction. The text of a page always arrives in a file
 (`job.md`), never pasted into the instructions.
 
+Among the user's MCP servers, the agent gets browse alone: two `policies` rules in `opencode.jsonc`, read like the
+permissions, deny `mcp.use` on `*` and then allow it on `browse`. The user's other servers stay available everywhere
+else; here their tools and instructions would come with every request of the agent and pull it away from the job
+search. An Atlassian server, for example, adds 26 tools, about 20,000 tokens per step, and instructions to offer
+uploading every document to Atlassian.
+
 _Verified on 2026-12-04 with opencode 2.3.2:_ the agent reads and writes in the workspace without asking; reading
 `/etc/hostname` fails with "Permission denied: external_directory" without asking; the shell and web fetch tools are not
 offered to the model at all.
@@ -220,6 +227,10 @@ the `deny` rules on its own files, the agent could rewrite `opencode.jsonc` or a
 shell: a posting's text could ask it to. With them, writing `opencode.jsonc`, `AGENTS.md`, `.opencode/plugins/x.js`,
 `profiles/main/base-cv.md` or `applications/a/job.json` fails with "Permission denied: edit", and other files are
 still written.
+
+_Verified on 2026-12-05 with opencode 2.4.2:_ with Atlassian and browse in the user's configuration, the agent is
+offered 45 tools instead of 71, the 18 of browse included and none of Atlassian's, and the first step of a request goes
+from 37,440 to 17,702 tokens. In the other order, the two `policies` rules leave no MCP server at all.
 
 ### Confirming browser actions
 
