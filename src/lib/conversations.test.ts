@@ -66,13 +66,15 @@ describe('conversationDocuments', () => {
           { path: `${folder}/tailored/`, type: 'directory' },
           { path: `${folder}/analysis.json`, type: 'file' },
           { path: `${folder}/job.json`, type: 'file' },
+          { path: `${folder}/job.md`, type: 'file' },
         ],
         [`${folder}/tailored`]: [{ path: `${folder}/tailored/cv.md`, type: 'file' }],
       }),
       application,
     )
     expect(documents.map(({ name, kind }) => [name, kind])).toEqual([
-      ['job.json', 'posting'],
+      ['job.md', 'posting'],
+      ['job.json', 'posting-details'],
       ['analysis.json', 'analysis'],
       ['notes.md', 'file'],
       ['cv.md', 'file'],

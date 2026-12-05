@@ -12,6 +12,7 @@ documents:
   none: Aucun document pour l'instant.
   download: Télécharger
   posting: Offre
+  postingDetails: Détails de l'offre
   analysis: Analyse de l'offre
   baseCv: CV de base
   importedCv: Fichier du CV importé

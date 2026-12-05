@@ -17,6 +17,7 @@ import {
   CRITERIA,
   isBaseCvSource,
   JOB_FILE,
+  JOB_TEXT_FILE,
   PROFILE,
 } from './workspace/templates'
 
@@ -47,6 +48,7 @@ export function historyEntries(
 
 export type DocumentKind =
   | 'posting'
+  | 'posting-details'
   | 'analysis'
   | 'base-cv'
   | 'imported-cv'
@@ -116,10 +118,16 @@ function fileName(path: string): string {
   return path.slice(path.lastIndexOf('/') + 1)
 }
 
+/** The files the panel writes into a posting's folder. */
+const FILE_KINDS: Partial<Record<string, 'posting' | 'posting-details' | 'analysis'>> = {
+  [JOB_TEXT_FILE]: 'posting',
+  [JOB_FILE]: 'posting-details',
+  [ANALYSIS_FILE]: 'analysis',
+}
+
 function applicationDocument(path: string): ConversationDocument {
   const name = fileName(path)
-  const kind = name === JOB_FILE ? 'posting' : name === ANALYSIS_FILE ? 'analysis' : 'file'
-  return { path, name, kind }
+  return { path, name, kind: FILE_KINDS[name] ?? 'file' }
 }
 
 function profileDocument(path: string): ConversationDocument | undefined {
@@ -133,6 +141,7 @@ function profileDocument(path: string): ConversationDocument | undefined {
 
 const KIND_ORDER: DocumentKind[] = [
   'posting',
+  'posting-details',
   'analysis',
   'base-cv',
   'imported-cv',

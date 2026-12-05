@@ -45,8 +45,11 @@ export function baseCvReplacedAt(path: string): Date | undefined {
   return Number.isNaN(date.getTime()) ? undefined : date
 }
 
-/** A posting as the panel read it, in its folder. */
+/** A posting's details as the panel read them (address, date, title, company…), in its folder. */
 export const JOB_FILE = 'job.json'
+
+/** A posting's text as the panel read it, in its folder. */
+export const JOB_TEXT_FILE = 'job.md'
 
 /** The agent's evaluation of a posting, with the score the panel computed, in its folder. */
 export const ANALYSIS_FILE = 'analysis.json'
@@ -65,10 +68,11 @@ export const COMMANDS = {
     description: 'Evaluate the job posting of an application folder against the base CV',
     template: `/analyze $ARGUMENTS
 
-Evaluate the job posting in \`$ARGUMENTS/job.json\` for the user.
+Evaluate the job posting in \`$ARGUMENTS\` for the user: its text is in \`job.md\`, its details (address, company,
+location, salary…) in \`job.json\`.
 
-1. Read the posting, the base CV \`profiles/main/base-cv.md\` and the search criteria \`profiles/main/criteria.md\`
-   (it may not exist).
+1. Read both, the base CV \`profiles/main/base-cv.md\` and the search criteria \`profiles/main/criteria.md\` (it may
+   not exist).
 2. If there is no base CV, call \`opentowork_request_file\` for it and end your answer. Once the user approves their
    base CV, carry on with this evaluation.
 3. Call \`opentowork_show_analysis\` once, with every requirement of the posting as a criterion. A criterion is a
@@ -137,7 +141,7 @@ from opencode.
 - Never invent anything about the user: no skill, experience, figure, date or diploma that is not in their CV or that
   they have not told you. When something is missing, ask.
 - Work only with the files of this folder.
-- Never write the base CV, \`job.json\` or \`analysis.json\`: the panel does. To change the base CV, propose the
+- Never write the base CV, \`job.md\`, \`job.json\` or \`analysis.json\`: the panel does. To change the base CV, propose the
   changes with \`opentowork_show_cv_review\`, or a whole new version with \`opentowork_show_base_cv\`.
 - Answer in the user's language. Keep answers short: the panel is narrow.
 - To ask the user something, write the question in your answer.
@@ -150,9 +154,9 @@ from opencode.
 - \`profiles/main/base-cv.source.*\`: the CV file the user imported, and \`base-cv.source.txt\`, its text.
 - \`profiles/main/history/\`: the base CVs the user replaced.
 - \`profiles/main/criteria.md\`: the user's search criteria and deal-breakers (location, contract, salary, languages).
-- \`applications/<folder>/job.json\`: a job posting, as the panel read it from the page: its address (\`url\`), when
-  it was read (\`readAt\`), the details the site published (\`title\`, \`company\`, \`location\`, \`salary\`…) and its
-  text (\`text\`).
+- \`applications/<folder>/job.md\`: the text of a job posting, as the panel read it from the page.
+- \`applications/<folder>/job.json\`: its details: its address (\`url\`), when it was read (\`readAt\`) and the details
+  the site published (\`title\`, \`company\`, \`location\`, \`salary\`…).
 - \`applications/<folder>/analysis.json\`: the evaluation of that posting, written by the panel from your
   \`opentowork_show_analysis\` call.
 
@@ -207,6 +211,7 @@ const OPENCODE_CONFIG = `// The opentowork extension wrote this file and replace
         { "action": "edit", "resource": "profiles/*/base-cv.source.*", "effect": "deny" },
         { "action": "edit", "resource": "profiles/*/history/**", "effect": "deny" },
         { "action": "edit", "resource": "applications/*/job.json", "effect": "deny" },
+        { "action": "edit", "resource": "applications/*/job.md", "effect": "deny" },
         { "action": "edit", "resource": "applications/*/analysis.json", "effect": "deny" }
       ]
     }

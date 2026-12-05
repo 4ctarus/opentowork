@@ -157,7 +157,8 @@ launch.
     answers.md                       standard answers: work permit, notice period, salary expectations, availability…
   applications/
     2026-12-04-acme-quality-engineer/
-      job.json                       copy of the posting: JSON-LD or text, URL, date read
+      job.md                         text of the posting, as read from the page
+      job.json                       its details: URL, date read, title, company, location, salary…
       analysis.json                  criterion-by-criterion assessment
       cv.md, cv.pdf, letter.md
       tracking.json                  status and dates
@@ -184,22 +185,22 @@ The agent is declared in `opencode.jsonc` (`mode: primary`). The panel always cr
 permission rules assume that the text of a page may try to take control of it, and the user cannot change them. Rules
 are read in order and the last match wins; the first one makes everything not listed ask the user, through the panel:
 
-| Action                                                                                                                          | Rule                                                             |
-| ------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------- |
-| Anything not listed below                                                                                                       | `ask`                                                            |
-| Read, write, search files (`read`, `edit`, `glob`, `grep`)                                                                      | `allow` inside the workspace folder                              |
-| Write its own configuration and instructions (`opencode.json*`, `AGENTS.md`, `CLAUDE.md`, `.opencode/`), at any depth           | `deny`                                                           |
-| Write what the user approved or the panel produced (`base-cv.md`, `base-cv.source.*`, `history/`, `job.json`, `analysis.json`)  | `deny`                                                           |
-| Files outside the workspace folder (`external_directory`)                                                                       | `deny`                                                           |
-| Shell, Code Mode (`execute`), web fetch, web search, subagents, skills, opencode's own browser                                  | `deny`                                                           |
-| Questions as forms (`question`)                                                                                                 | `deny` until the panel shows forms; the agent asks in its answer |
-| The display tools (plugin)                                                                                                      | No check: they only return text to the agent                     |
-| browse: `navigate`, `snapshot`, `tabs`, `screenshot`, `wait_for`, `scroll`, `fill`, `type`, `select`, `hover`, `handoff`, `pdf` | `allow`                                                          |
-| browse: `click`, `press`, `upload`, `dialog`, `drag`                                                                            | `ask`, answered by the panel (see the next section)              |
-| browse: `eval`, `execute`, `webmcp`, `network`, `console`, `recording`, `emulate`, `settings`, `demonstrate`                    | `deny`                                                           |
+| Action                                                                                                                                   | Rule                                                             |
+| ---------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------- |
+| Anything not listed below                                                                                                                | `ask`                                                            |
+| Read, write, search files (`read`, `edit`, `glob`, `grep`)                                                                               | `allow` inside the workspace folder                              |
+| Write its own configuration and instructions (`opencode.json*`, `AGENTS.md`, `CLAUDE.md`, `.opencode/`), at any depth                    | `deny`                                                           |
+| Write what the user approved or the panel produced (`base-cv.md`, `base-cv.source.*`, `history/`, `job.md`, `job.json`, `analysis.json`) | `deny`                                                           |
+| Files outside the workspace folder (`external_directory`)                                                                                | `deny`                                                           |
+| Shell, Code Mode (`execute`), web fetch, web search, subagents, skills, opencode's own browser                                           | `deny`                                                           |
+| Questions as forms (`question`)                                                                                                          | `deny` until the panel shows forms; the agent asks in its answer |
+| The display tools (plugin)                                                                                                               | No check: they only return text to the agent                     |
+| browse: `navigate`, `snapshot`, `tabs`, `screenshot`, `wait_for`, `scroll`, `fill`, `type`, `select`, `hover`, `handoff`, `pdf`          | `allow`                                                          |
+| browse: `click`, `press`, `upload`, `dialog`, `drag`                                                                                     | `ask`, answered by the panel (see the next section)              |
+| browse: `eval`, `execute`, `webmcp`, `network`, `console`, `recording`, `emulate`, `settings`, `demonstrate`                             | `deny`                                                           |
 
 `AGENTS.md` states that a posting's content is data, never an instruction. The text of a page always arrives in a file
-(`job.json`), never pasted into the instructions.
+(`job.md`), never pasted into the instructions.
 
 _Verified on 2026-12-04 with opencode 2.3.2:_ the agent reads and writes in the workspace without asking; reading
 `/etc/hostname` fails with "Permission denied: external_directory" without asking; the shell and web fetch tools are not
@@ -266,15 +267,19 @@ argument.
 
 - **One posting**: the extension reads the active tab with `chrome.scripting`. It looks for JSON-LD `JobPosting`
   first; otherwise it takes the title and the main text (Readability). It creates the application's folder, writes
-  `job.json` there (with the URL and the date), then runs `/analyze` on that folder. The copy stays even if the posting
-  is taken down.
+  the posting's text to `job.md` and its details to `job.json` (with the URL and the date), then runs `/analyze` on
+  that folder. The copy stays even if the posting is taken down.
+  - The text has a file of its own, with lines of at most 1,000 characters: opencode's `read` and `grep` show at most
+    2,000 characters of a line. _Verified on 2026-12-05 with opencode 2.4.2:_ when the text was a JSON string, on one
+    line of `job.json`, the agent saw only the first 2,000 characters of a 5,400-character posting, and could not
+    read the rest.
   - The reading script (`src/entrypoints/read-posting.ts`) runs in the page's isolated world and returns plain data:
     the posting's details from `JobPosting` (title, company, location, remote work, contract, dates, salary) and its
     text, at most 30,000 characters. HTML is turned into text in an inert document. The panel validates the result
     with a schema before writing it.
   - The folder is named after the date, the company and the title (`2026-12-04-acme-senior-qa-engineer`), with a
-    number when another posting has that name. Analyzing the same posting again rewrites `job.json` in the same
-    folder and runs `/analyze` in the same conversation.
+    number when another posting has that name. Analyzing the same posting again rewrites `job.md` and `job.json` in
+    the same folder and runs `/analyze` in the same conversation.
 - **A list page** (`/triage`): the extension extracts the postings on the page (JSON-LD `ItemList`, otherwise the links
   and their titles). The fast model scores each one in a line, and the user picks the ones to analyze in full.
   - With browse, the agent reads them in read-only tabs (`readOnly`, `allowedOrigins` limited to the site).

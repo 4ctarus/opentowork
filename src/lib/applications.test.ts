@@ -41,15 +41,27 @@ function fakeOpencode(files: Map<string, string>) {
 }
 
 describe('writePosting', () => {
-  it('writes job.json into a new folder named after the posting', async () => {
+  it('writes job.md and job.json into a new folder named after the posting', async () => {
     const files = new Map<string, string>()
     await expect(writePosting(fakeOpencode(files), directory, reading, { now })).resolves.toBe(
       '2026-12-04-acme-qa-engineer',
     )
-    const job = JSON.parse(
-      files.get(`${directory}/applications/2026-12-04-acme-qa-engineer/job.json`) ?? '',
-    )
+    const folder = `${directory}/applications/2026-12-04-acme-qa-engineer`
+    expect(files.get(`${folder}/job.md`)).toBe('We test.\n')
+    const job = JSON.parse(files.get(`${folder}/job.json`) ?? '')
     expect(job).toMatchObject({ title: 'QA Engineer', readAt: '2026-12-04T10:00:00.000Z' })
+    expect(job).not.toHaveProperty('text')
+  })
+
+  it('keeps every line of a long posting short enough for the agent to read it whole', async () => {
+    const files = new Map<string, string>()
+    const text = `Join us.\n\n${'We test everything, every day. '.repeat(200).trim()}\n\n- Fluent German`
+    await writePosting(fakeOpencode(files), directory, { ...reading, text }, { now })
+    const lines = (
+      files.get(`${directory}/applications/2026-12-04-acme-qa-engineer/job.md`) ?? ''
+    ).split('\n')
+    expect(Math.max(...lines.map((line) => line.length))).toBeLessThanOrEqual(1_000)
+    expect(lines.at(-2)).toBe('- Fluent German')
   })
 
   it('numbers the folder when another posting has its name', async () => {

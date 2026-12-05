@@ -23,6 +23,8 @@ function documentTitle(document: ConversationDocument): string {
   switch (document.kind) {
     case 'posting':
       return i18n.t('documents.posting')
+    case 'posting-details':
+      return i18n.t('documents.postingDetails')
     case 'analysis':
       return i18n.t('documents.analysis')
     case 'base-cv':

@@ -151,7 +151,10 @@ test.describe('analyzing the posting in the active tab, with a stand-in opencode
         location: 'European Union',
         remote: true,
       })
-      expect(job.text).toContain('- Playwright and TypeScript')
+      expect(job).not.toHaveProperty('text')
+      expect(opencode.files.get(jobPath!.replace(/job\.json$/, 'job.md'))).toContain(
+        '- Playwright and TypeScript',
+      )
       const analysisPath = jobPath!.replace(/job\.json$/, 'analysis.json')
       await expect.poll(() => opencode.files.has(analysisPath)).toBe(true)
       expect(JSON.parse(opencode.files.get(analysisPath)!)).toMatchObject({
@@ -211,9 +214,12 @@ test.describe('analyzing the posting in the active tab, with a stand-in opencode
       const documents = sheet.getByRole('region', { name: 'Documents' })
       await expect(documents.getByRole('button', { name: /^Job analysis/ })).toBeVisible()
       const download = page.waitForEvent('download')
-      await documents.getByRole('button', { name: /^Posting/ }).click()
-      expect((await download).suggestedFilename()).toBe('job.json')
-      expect(readFileSync(await (await download).path(), 'utf8')).toBe(opencode.files.get(jobPath))
+      await expect(documents.getByRole('button', { name: /^Posting details/ })).toBeVisible()
+      await documents.getByRole('button', { name: /^Posting job\.md/ }).click()
+      expect((await download).suggestedFilename()).toBe('job.md')
+      expect(readFileSync(await (await download).path(), 'utf8')).toBe(
+        opencode.files.get(jobPath.replace('job.json', 'job.md')),
+      )
 
       // A step closes the sheet and scrolls the conversation to its message.
       const steps = sheet.getByRole('region', { name: 'Steps' })
@@ -264,7 +270,7 @@ test.describe('analyzing the posting in the active tab, with a stand-in opencode
       ).toBeVisible()
       const aside = page.getByRole('complementary', { name: 'Documents' })
       await expect(aside.getByRole('button', { name: 'Evaluate this posting' })).toBeVisible()
-      await expect(aside.getByRole('button', { name: /^Posting/ })).toBeVisible()
+      await expect(aside.getByRole('button', { name: /^Posting job\.md/ })).toBeVisible()
       // The toolbar keeps Settings only.
       await expect(page.getByRole('toolbar').getByRole('button')).toHaveCount(1)
       await expect(page.getByRole('toolbar').getByRole('button')).toHaveAccessibleName('Settings')
@@ -565,7 +571,7 @@ test.describe('chat with the real opencode', () => {
 
       const [folder] = readdirSync(path.join(workspace, 'applications'))
       const files = readdirSync(path.join(workspace, 'applications', folder!))
-      expect(files).toEqual(expect.arrayContaining(['job.json', 'analysis.json']))
+      expect(files).toEqual(expect.arrayContaining(['job.md', 'job.json', 'analysis.json']))
     } finally {
       await deleteSessions(page)
       await board.close()

@@ -2,10 +2,10 @@ import { storage } from 'wxt/utils/storage'
 
 import { type Analysis, CATEGORY_WEIGHTS, computeMatchScore } from './display-tools/analysis'
 import type { OpencodeClient } from './opencode/client'
-import { applicationFolderName, jobFile, postingKey } from './posting/job'
+import { applicationFolderName, jobFile, jobText, postingKey } from './posting/job'
 import type { PageReading } from './posting/read'
 import { readWorkspaceFile, writeWorkspaceFile } from './workspace/files'
-import { ANALYSIS_FILE, applicationPath, JOB_FILE } from './workspace/templates'
+import { ANALYSIS_FILE, applicationPath, JOB_FILE, JOB_TEXT_FILE } from './workspace/templates'
 
 /** A posting the user analyzed: its folder in the workspace and its conversation. */
 export interface ApplicationRecord {
@@ -61,8 +61,8 @@ export async function saveApplication(record: ApplicationRecord): Promise<void> 
 }
 
 /**
- * Writes `job.json` into the posting's folder: the folder it already has, or a new one named after the date, the
- * company and the title, with a number when another posting has that name.
+ * Writes `job.md` and `job.json` into the posting's folder: the folder it already has, or a new one named after the
+ * date, the company and the title, with a number when another posting has that name.
  *
  * @returns the folder's name.
  */
@@ -83,8 +83,20 @@ export async function writePosting(
     )
     if (existing === null || urlOf(existing) === postingKey(reading.url)) name = candidate
   }
-  const content = `${JSON.stringify(jobFile(reading, now), null, 2)}\n`
-  await writeWorkspaceFile(client, directory, applicationPath(name, JOB_FILE), content)
+  await Promise.all([
+    writeWorkspaceFile(
+      client,
+      directory,
+      applicationPath(name, JOB_TEXT_FILE),
+      jobText(reading.text),
+    ),
+    writeWorkspaceFile(
+      client,
+      directory,
+      applicationPath(name, JOB_FILE),
+      `${JSON.stringify(jobFile(reading, now), null, 2)}\n`,
+    ),
+  ])
   return name
 }
 
