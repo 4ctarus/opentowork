@@ -3,7 +3,7 @@ import { type ReactNode, useId } from 'react'
 
 import { i18n } from '#i18n'
 import { ConnectionError } from '@/components/connection-error'
-import { commandLabel, displayToolLabel, formatDateTime } from '@/components/labels'
+import { commandLabel, displayToolLabel } from '@/components/labels'
 import { Download, Icon, MagicWand, TaskView } from '@/components/lime/icon'
 import { List, ListItem } from '@/components/lime/ui/list'
 import { Notice } from '@/components/notice'
@@ -13,29 +13,38 @@ import {
   type ConversationDocument,
   conversationDocuments,
   conversationSteps,
+  documentFileName,
   documentsKey,
+  type FileNameWords,
+  splitExtension,
   type Step,
 } from '@/lib/conversations'
 import type { Connection, OpencodeClient } from '@/lib/opencode/client'
 import { listWorkspaceFolder, readWorkspaceBlob } from '@/lib/workspace/files'
 
-function documentTitle(document: ConversationDocument): string {
-  switch (document.kind) {
-    case 'posting':
-      return i18n.t('documents.posting')
-    case 'analysis':
-      return i18n.t('documents.analysis')
-    case 'base-cv':
-      return i18n.t('documents.baseCv')
-    case 'imported-cv':
-      return i18n.t('documents.importedCv')
-    case 'criteria':
-      return i18n.t('documents.criteria')
-    case 'previous-cv':
-      return i18n.t('documents.previousCv', [formatDateTime(document.replacedAt)])
-    case 'file':
-      return document.name
+function fileNameWords(): FileNameWords {
+  return {
+    posting: i18n.t('documents.fileNames.posting'),
+    analysis: i18n.t('documents.fileNames.analysis'),
+    actions: i18n.t('documents.fileNames.actions'),
+    baseCv: i18n.t('documents.fileNames.baseCv'),
+    importedCv: i18n.t('documents.fileNames.importedCv'),
+    criteria: i18n.t('documents.fileNames.criteria'),
   }
+}
+
+/** A file's name on one line: the end of its stem gives way, its extension stays. */
+function FileName({ name }: { name: string }) {
+  const [stem, extension] = splitExtension(name)
+  return (
+    <>
+      <span className="sr-only">{name}</span>
+      <span aria-hidden className="flex min-w-0" title={name}>
+        <span className="truncate">{stem}</span>
+        <span className="shrink-0">{extension}</span>
+      </span>
+    </>
+  )
 }
 
 function stepTitle(step: Step): string {
@@ -80,6 +89,7 @@ export function ConversationPanel({
 }) {
   const id = useId()
   const steps = conversationSteps(chat)
+  const words = fileNameWords()
   const documents = useQuery({
     // Read again as turns start and end: the agent and the panel write files around them.
     queryKey: documentsKey(queryKey, { directory, folder: application?.folder ?? null }),
@@ -90,7 +100,7 @@ export function ConversationPanel({
     mutationFn: async (document: ConversationDocument) => {
       const blob = await readWorkspaceBlob(client, directory, document.path)
       if (!blob) throw new MissingFileError()
-      await saveFile(blob, document.name)
+      await saveFile(blob, documentFileName(document, application, words))
     },
     onError: (error) => {
       if (error instanceof MissingFileError) void documents.refetch()
@@ -141,8 +151,7 @@ export function ConversationPanel({
             {documents.data?.map((document) => (
               <ListItem
                 key={document.path}
-                title={documentTitle(document)}
-                description={document.kind === 'file' ? undefined : document.name}
+                title={<FileName name={documentFileName(document, application, words)} />}
                 trailing={<Icon icon={Download} label={i18n.t('documents.download')} />}
                 disabled={download.isPending && download.variables.path === document.path}
                 onClick={() => download.mutate(document)}

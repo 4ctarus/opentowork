@@ -20,7 +20,8 @@ opentowork is not affiliated with LinkedIn. The name is a nod to the "Open to Wo
   model…). Your CV, the postings and your answers stay on your computer, in a folder of files, and go only to that
   provider.
 - **[browse](https://github.com/anomalyco/browse)**, optional, lets the agent fill in application forms in your
-  browser. You always submit the application yourself.
+  browser. The panel asks you before each click, key press, upload or dialog answer, and shows which element it is on.
+  You always submit the application yourself.
 
 The design and its reasons are in [decision 0001](docs/decisions/0001-architecture.md).
 
@@ -46,7 +47,8 @@ pnpm build
    `.opencode/plugins/opentowork.js`, the tools that show results in the panel. opencode loads them by itself.
 5. Open a job posting and click **Analyze this posting**. The panel may read a tab once you clicked the opentowork
    button in the toolbar while on it, or on every site if you allow it from the panel. It saves the posting to
-   `applications/<date>-<company>-<title>/job.json` and runs `/analyze` on it.
+   `applications/<date>-<company>-<title>/`, its text in `job.md` and its details in `job.json`, and runs `/analyze`
+   on it.
 6. The first time, the agent asks for your CV. Drop the file in the panel: it extracts the text, the agent structures
    it, and you approve the result, saved as `profiles/main/base-cv.md`. The agent then evaluates the posting.
 

@@ -6,7 +6,6 @@ import { cn } from './lib/utils'
 export {
   Add,
   ArrowDown,
-  ArrowLeft,
   ArrowUp,
   Checkmark,
   CheckmarkFilled,
@@ -27,6 +26,7 @@ export {
   Locked,
   MagicWand,
   Misuse,
+  OverflowMenuVertical,
   RecentlyViewed,
   Renew,
   Settings,

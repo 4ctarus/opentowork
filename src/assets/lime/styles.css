@@ -1,4 +1,10 @@
-/* Lime's styles.css without its Next.js `@source` lines: variants, glow and the closed list of theme tokens. */
+/*
+ * Lime's styles.css without its imports of tokens.css and base.css, which src/assets/styles.css makes, and its
+ * Next.js `@source` lines: the utilities, unlayered, then variants, glow and the closed list of theme tokens.
+ */
+:where(.lime, [data-system='lime']) {
+  @tailwind utilities;
+}
 @custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
 @custom-variant hover {
   @media (hover: hover) {

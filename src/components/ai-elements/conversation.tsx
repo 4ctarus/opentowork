@@ -1,5 +1,14 @@
-import type { ComponentProps, ReactNode } from 'react'
-import { StickToBottom, useStickToBottomContext } from 'use-stick-to-bottom'
+import {
+  type ComponentProps,
+  createContext,
+  type ReactNode,
+  type Ref,
+  use,
+  useEffect,
+  useImperativeHandle,
+  useRef,
+  useState,
+} from 'react'
 
 import { i18n } from '#i18n'
 import { ArrowDown, Icon } from '@/components/lime/icon'
@@ -7,24 +16,92 @@ import { Button } from '@/components/lime/ui/button'
 import { Empty, EmptyActions, EmptyDescription, EmptyTitle } from '@/components/lime/ui/empty'
 import { cn } from '@/lib/utils'
 
-// After AI Elements (https://elements.ai-sdk.dev/components/conversation).
+// After AI Elements (https://elements.ai-sdk.dev/components/conversation), on the page's scroll rather than a box's.
 
-export type ConversationProps = ComponentProps<typeof StickToBottom>
+/** How close to the bottom of the page still counts as at the bottom, in pixels. */
+const AT_BOTTOM = 70
 
-export const Conversation = ({ className, ...props }: ConversationProps) => (
-  <StickToBottom
-    className={cn('relative flex-1 overflow-y-hidden', className)}
-    initial="smooth"
-    resize="smooth"
-    role="log"
-    {...props}
-  />
-)
+function pageAtBottom(): boolean {
+  const page = document.documentElement
+  return page.scrollHeight - page.scrollTop - page.clientHeight <= AT_BOTTOM
+}
 
-export type ConversationContentProps = ComponentProps<typeof StickToBottom.Content>
+export interface ConversationHandle {
+  /** Stops following new messages, until the user is back at the bottom. */
+  stopScroll: () => void
+}
 
-export const ConversationContent = ({ className, ...props }: ConversationContentProps) => (
-  <StickToBottom.Content className={cn('flex flex-col gap-6 p-4', className)} {...props} />
+const ConversationContext = createContext<{
+  atBottom: boolean
+  scrollToBottom: () => void
+} | null>(null)
+
+/**
+ * While the user is at the bottom of the page, new messages and growing answers keep it there; scrolling up stops
+ * that until they are back at the bottom.
+ */
+export const Conversation = ({
+  className,
+  children,
+  ref,
+  ...props
+}: Omit<ComponentProps<'div'>, 'ref'> & { ref?: Ref<ConversationHandle> }) => {
+  const following = useRef(true)
+  const [atBottom, setAtBottom] = useState(true)
+
+  useEffect(() => {
+    const page = document.documentElement
+    let lastTop = page.scrollTop
+    const sync = () => {
+      const bottom = pageAtBottom()
+      // Scrolling up is the user's: a growing page or a scroll to the bottom only goes down.
+      if (page.scrollTop < lastTop) following.current = false
+      if (bottom) following.current = true
+      lastTop = page.scrollTop
+      setAtBottom(bottom)
+    }
+    const follow = () => {
+      if (following.current) page.scrollTop = page.scrollHeight
+      sync()
+    }
+    // The page grows with the messages, and with what is around them.
+    const resizes = new ResizeObserver(follow)
+    resizes.observe(document.body)
+    window.addEventListener('scroll', sync, { passive: true })
+    return () => {
+      resizes.disconnect()
+      window.removeEventListener('scroll', sync)
+    }
+  }, [])
+
+  useImperativeHandle(ref, () => ({
+    stopScroll: () => {
+      following.current = false
+    },
+  }))
+
+  const scrollToBottom = () => {
+    following.current = true
+    window.scrollTo({ top: document.documentElement.scrollHeight, behavior: 'smooth' })
+  }
+
+  return (
+    <ConversationContext value={{ atBottom, scrollToBottom }}>
+      <div className={cn('flex flex-1 flex-col', className)} {...props}>
+        {children}
+      </div>
+    </ConversationContext>
+  )
+}
+
+function useConversation() {
+  const context = use(ConversationContext)
+  if (!context) throw new Error('A part of the conversation is outside its Conversation.')
+  return context
+}
+
+export const ConversationContent = ({ className, ...props }: ComponentProps<'div'>) => (
+  <div role="log" className={cn('flex flex-1 flex-col gap-6 py-4', className)} {...props} />
 )
 
 export const ConversationEmptyState = ({
@@ -43,14 +120,14 @@ export const ConversationEmptyState = ({
   </Empty>
 )
 
-export const ConversationScrollButton = () => {
-  const { isAtBottom, scrollToBottom } = useStickToBottomContext()
-  if (isAtBottom) return null
+export const ConversationScrollButton = ({ className }: { className?: string }) => {
+  const { atBottom, scrollToBottom } = useConversation()
+  if (atBottom) return null
   return (
     <Button
       aria-label={i18n.t('chat.scrollToBottom')}
-      className="absolute bottom-4 left-1/2 -translate-x-1/2 bg-page shadow-menu"
-      onClick={() => void scrollToBottom()}
+      className={cn('bg-page shadow-menu', className)}
+      onClick={scrollToBottom}
       size="icon-sm"
       type="button"
       variant="outline"

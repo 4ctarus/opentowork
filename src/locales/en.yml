@@ -2,21 +2,31 @@ extName: opentowork
 extDescription: Analyze job postings, tailor your CV and apply, with your local opencode.
 common:
   close: Close
+  cancel: Cancel
 toolbar:
   label: Conversation
 history:
   title: History
   none: No conversations yet.
+  actions: Actions for “$1”
+  rename: Rename
+  renameTitle: Rename the conversation
+  name: Name
+  save: Save
+  archive: Archive
+  archived: Conversation archived
+  undo: Undo
 documents:
   title: Documents
   none: No documents yet.
   download: Download
-  posting: Posting
-  analysis: Job analysis
-  baseCv: Base CV
-  importedCv: Imported CV file
-  criteria: Search criteria
-  previousCv: Base CV replaced on $1
+  fileNames:
+    posting: posting
+    analysis: analysis
+    actions: browser-actions
+    baseCv: base-cv
+    importedCv: imported-cv
+    criteria: search-criteria
   missing: This file is no longer in the workspace.
 steps:
   title: Steps
@@ -83,6 +93,7 @@ chat:
   assistant: Agent
   failed: 'The agent stopped on an error: $1'
   scrollToBottom: Scroll to the latest message
+  followUps: Suggested follow-ups
   usage: $1 tokens
   usageWithCost: $1 tokens · $2
   general: General chat
@@ -100,10 +111,70 @@ tools:
   requestFile: File request
   showBaseCv: Base CV
   showCvReview: CV review
+handoff:
+  title: Your turn in the tab
+  waiting: The agent waits until you click Continue in the tab
+  show: Show the tab
+  steps:
+    waiting: Waiting for you in the tab
+    continued: You continued in the tab
+    timeout: The handoff timed out
+    closed: The tab was closed
+    cancelled: The handoff was cancelled
+    failed: Could not hand over to you
 permissions:
-  asked: 'The agent asks to use "$1" on:'
+  title: Use “$1”
+  reason: Your folder's rules ask you first
   allowOnce: Allow once
   deny: Deny
+browseActions:
+  quoted: '“$1”'
+  element: element $1
+  point: the point $1, $2
+  focused: the focused element
+  click: Click $1
+  doubleClick: Double-click $1
+  hover: Point at $1
+  drag: Drag $1 onto $2
+  press: Press $1
+  pressIn: Press $1 in $2
+  upload: Upload $1
+  uploadFiles: Upload $1 files
+  uploadWith: Upload files with $1
+  dialogAccept: Accept the page's dialog
+  dialogAnswer: Answer the page's dialog with $1
+  dialogDismiss: Dismiss the page's dialog
+  dialogAutoAccept: Accept this tab's next dialogs automatically
+  dialogAutoDismiss: Dismiss this tab's next dialogs automatically
+  dialogAutoOff: Stop answering this tab's dialogs automatically
+  other: Use the browse tool $1
+  on: On $1
+  inTab: In the agent's tab
+  warnings:
+    submit: This button seems to send the form
+    unresolved: Element not found on the page
+    enter: Enter can send a form
+    upload: The site receives these files
+    dialog: The page asks a question
+    unknown: A browse tool the panel does not know
+  reasons:
+    submit: 'The final submission is yours: refuse, check the application in the tab, and submit it yourself.'
+    unresolved: The panel did not find this element in what the agent saw of the page. Check the tab before you allow.
+    enter: In a form field, Enter usually sends the form.
+    upload: Check that these are the files you want to send.
+    dialog: 'Read the question in the tab: answering it may confirm an action.'
+    unknown: The panel cannot tell what this tool does.
+  seen: The agent saw this element in the page's latest snapshot.
+  rule: Your folder's rules ask you before each click, drag, key press, upload and dialog answer.
+  sources:
+    page: 'On the page: $1'
+    missing: "Not in the page's latest snapshot: $1"
+    keys: 'Keys: $1'
+    tool: 'Tool: $1'
+    rules: opencode.jsonc, in your opentowork folder
+  why: Why?
+  allow: Allow
+  refuse: Refuse
 markdown:
   close: Close
   copied: Copied

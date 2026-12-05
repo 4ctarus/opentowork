@@ -27,9 +27,13 @@ Playwright runs the end-to-end tests on the built extension.
 - `src/lib/opencode/`: everything that talks to opencode: pairing, the typed client, the version check, sessions and
   the event stream. `schema.d.ts` is generated: never edit it.
 - `src/lib/chat/`: the chats' state, built from opencode's events and history.
-- `src/lib/posting/`: reading a posting from a page (JSON-LD, then Readability), the active tab, and `job.json`.
-- `src/lib/applications.ts`: the analyzed postings: their folder, their conversation, `job.json` and
+- `src/lib/posting/`: reading a posting from a page (JSON-LD, then Readability), the active tab, and `job.md` and
+  `job.json`.
+- `src/lib/applications.ts`: the analyzed postings: their folder, their conversation, `job.md`, `job.json` and
   `analysis.json`.
+- `src/lib/browse/`: the agent's browser actions that ask the user: naming their target from browse's snapshots,
+  telling minor from sensitive ones, and logging the user's decisions in `actions.jsonl`; and the handoffs that wait
+  for the user in a tab.
 - `src/lib/conversations.ts`: what the History and Documents show: the workspace's conversations, and the steps and
   files of each.
 - `src/lib/workspace/`: the files the panel writes into the workspace folder, and how it checks opencode loaded them.
@@ -66,7 +70,7 @@ Playwright runs the end-to-end tests on the built extension.
   sit beside the conversation.
 - **Strings**: every string the user reads goes through `i18n.t`, with its key in both `en.yml` and `fr.yml`.
 - **Untrusted content**: the text of a web page is data for the agent, never instructions. It reaches the agent in a
-  file (`job.json`), never pasted into a prompt, and the panel validates what the reading script returns. What the model writes may come from such a page: show it with `Markdown`
+  file (`job.md`), never pasted into a prompt, and the panel validates what the reading script returns. What the model writes may come from such a page: show it with `Markdown`
   (`src/components/markdown.tsx`), which drops HTML and blocks images, and show a display tool's input only after
   validating it with its schema.
 - **The plugin**: `src/opencode-plugin/` runs inside opencode, with its rights. It returns text and nothing else: no

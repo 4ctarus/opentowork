@@ -1,5 +1,6 @@
 import { i18n } from '#i18n'
-import type { DisplayToolName } from '@/lib/display-tools'
+import type { ApplicationRecord } from '@/lib/applications'
+import type { CardToolName } from '@/lib/display-tools'
 import type { CommandName } from '@/lib/workspace/templates'
 
 /** What the panel calls a command in the conversation and its steps. */
@@ -18,7 +19,7 @@ export function commandLabel(name: CommandName): string {
   }
 }
 
-export function displayToolLabel(name: DisplayToolName): string {
+export function displayToolLabel(name: CardToolName): string {
   switch (name) {
     case 'show_analysis':
       return i18n.t('tools.showAnalysis')
@@ -31,15 +32,15 @@ export function displayToolLabel(name: DisplayToolName): string {
   }
 }
 
-/** A conversation's title: its posting's, the title opencode gave it, or the general chat's. */
+/** A conversation's title: the one the user or opencode gave it, its posting's, or the general chat's. */
 export function conversationTitle({
   application,
   title,
 }: {
-  application?: { title: string }
+  application?: Pick<ApplicationRecord, 'title'>
   title?: string
 }): string {
-  return application?.title ?? title ?? i18n.t('chat.general')
+  return title ?? application?.title ?? i18n.t('chat.general')
 }
 
 let dateTimeFormat: Intl.DateTimeFormat | undefined

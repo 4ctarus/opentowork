@@ -2,21 +2,31 @@ extName: opentowork
 extDescription: Analysez des offres d'emploi, adaptez votre CV et postulez, avec votre opencode local.
 common:
   close: Fermer
+  cancel: Annuler
 toolbar:
   label: Conversation
 history:
   title: Historique
   none: Aucune conversation pour l'instant.
+  actions: Actions pour « $1 »
+  rename: Renommer
+  renameTitle: Renommer la conversation
+  name: Nom
+  save: Enregistrer
+  archive: Archiver
+  archived: Conversation archivée
+  undo: Annuler
 documents:
   title: Documents
   none: Aucun document pour l'instant.
   download: Télécharger
-  posting: Offre
-  analysis: Analyse de l'offre
-  baseCv: CV de base
-  importedCv: Fichier du CV importé
-  criteria: Critères de recherche
-  previousCv: CV de base remplacé le $1
+  fileNames:
+    posting: offre
+    analysis: analyse
+    actions: actions-navigateur
+    baseCv: cv-base
+    importedCv: cv-importe
+    criteria: criteres-recherche
   missing: Ce fichier n'est plus dans l'espace de travail.
 steps:
   title: Étapes
@@ -83,6 +93,7 @@ chat:
   assistant: Agent
   failed: "L'agent s'est arrêté sur une erreur : $1"
   scrollToBottom: Aller au dernier message
+  followUps: Suites suggérées
   usage: $1 jetons
   usageWithCost: $1 jetons · $2
   general: Discussion générale
@@ -100,10 +111,70 @@ tools:
   requestFile: Demande de fichier
   showBaseCv: CV de base
   showCvReview: Revue du CV
+handoff:
+  title: À vous de jouer dans l'onglet
+  waiting: L'agent attend que vous cliquiez sur « Continue » dans l'onglet
+  show: Afficher l'onglet
+  steps:
+    waiting: En attente de vous dans l'onglet
+    continued: Vous avez continué dans l'onglet
+    timeout: Le passage de main a expiré
+    closed: L'onglet a été fermé
+    cancelled: Le passage de main a été annulé
+    failed: Impossible de vous passer la main
 permissions:
-  asked: "L'agent demande à utiliser « $1 » sur :"
+  title: Utiliser « $1 »
+  reason: Les règles de votre dossier vous demandent votre accord
   allowOnce: Autoriser une fois
   deny: Refuser
+browseActions:
+  quoted: « $1 »
+  element: l'élément $1
+  point: le point $1, $2
+  focused: l'élément actif
+  click: Cliquer sur $1
+  doubleClick: Double-cliquer sur $1
+  hover: Survoler $1
+  drag: Glisser $1 sur $2
+  press: Appuyer sur $1
+  pressIn: Appuyer sur $1 dans $2
+  upload: Joindre $1
+  uploadFiles: Joindre $1 fichiers
+  uploadWith: Joindre des fichiers avec $1
+  dialogAccept: Accepter la boîte de dialogue de la page
+  dialogAnswer: Répondre $1 à la boîte de dialogue de la page
+  dialogDismiss: Fermer la boîte de dialogue de la page
+  dialogAutoAccept: Accepter automatiquement les prochaines boîtes de dialogue de cet onglet
+  dialogAutoDismiss: Fermer automatiquement les prochaines boîtes de dialogue de cet onglet
+  dialogAutoOff: Ne plus répondre automatiquement aux boîtes de dialogue de cet onglet
+  other: Utiliser l'outil browse $1
+  on: Sur $1
+  inTab: Dans l'onglet de l'agent
+  warnings:
+    submit: Ce bouton semble envoyer le formulaire
+    unresolved: Élément introuvable sur la page
+    enter: Entrée peut envoyer un formulaire
+    upload: Le site reçoit ces fichiers
+    dialog: La page pose une question
+    unknown: Un outil de browse que le panneau ne connaît pas
+  reasons:
+    submit: "L'envoi final vous revient : refusez, vérifiez la candidature dans l'onglet et envoyez-la vous-même."
+    unresolved: Le panneau n'a pas trouvé cet élément dans ce que l'agent a vu de la page. Vérifiez l'onglet avant d'autoriser.
+    enter: Dans un champ de formulaire, Entrée envoie souvent le formulaire.
+    upload: Vérifiez que ce sont bien les fichiers que vous voulez envoyer.
+    dialog: "Lisez la question dans l'onglet : y répondre peut confirmer une action."
+    unknown: Le panneau ne sait pas ce que fait cet outil.
+  seen: L'agent a vu cet élément dans la dernière capture de la page.
+  rule: Les règles de votre dossier vous demandent votre accord avant chaque clic, glisser, touche, envoi de fichier et réponse à une boîte de dialogue.
+  sources:
+    page: 'Sur la page : $1'
+    missing: 'Absent de la dernière capture de la page : $1'
+    keys: 'Touches : $1'
+    tool: 'Outil : $1'
+    rules: opencode.jsonc, dans votre dossier opentowork
+  why: Pourquoi ?
+  allow: Autoriser
+  refuse: Refuser
 markdown:
   close: Fermer
   copied: Copié

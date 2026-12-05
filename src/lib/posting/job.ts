@@ -19,14 +19,42 @@ export const pageReadingSchema = z.object({
   text: z.string().max(MAX_TEXT_LENGTH),
 }) satisfies z.ZodType<PageReading>
 
-/** `job.json`: the posting as the panel read it, kept even if the page is taken down. */
-export interface JobFile extends PageReading {
+/**
+ * `job.json`: the posting's details as the panel read them, kept even if the page is taken down. Its text is in
+ * `job.md`.
+ */
+export interface JobFile extends Omit<PageReading, 'text'> {
   /** When the panel read the page, as an ISO date. */
   readAt: string
 }
 
-export function jobFile(reading: PageReading, readAt: Date): JobFile {
-  return { ...reading, readAt: readAt.toISOString() }
+export function jobFile({ text: _text, ...details }: PageReading, readAt: Date): JobFile {
+  return { ...details, readAt: readAt.toISOString() }
+}
+
+/**
+ * opencode's `read` and `grep` show at most 2,000 characters of a line, and the rest of it is out of the agent's reach.
+ */
+export const MAX_LINE_LENGTH = 1_000
+
+/** `job.md`: the posting's text, with its long lines wrapped at a space, or cut when they have none. */
+export function jobText(text: string): string {
+  return `${text
+    .split('\n')
+    .flatMap((line) => wrap(line, MAX_LINE_LENGTH))
+    .join('\n')}\n`
+}
+
+function wrap(line: string, max: number): string[] {
+  const lines: string[] = []
+  let rest = line
+  while (rest.length > max) {
+    const space = rest.lastIndexOf(' ', max)
+    lines.push(rest.slice(0, space > 0 ? space : max))
+    rest = rest.slice(space > 0 ? space + 1 : max)
+  }
+  lines.push(rest)
+  return lines
 }
 
 /** Query parameters that only track where a visitor came from. */
@@ -53,7 +81,8 @@ export function applicationFolderName(date: Date, title: string, company?: strin
   return words ? `${day}-${words}` : `${day}-posting`
 }
 
-function slug(text: string): string {
+/** Free text as lowercase ASCII letters and digits, words joined by `-`. */
+export function slug(text: string): string {
   return text
     .normalize('NFKD')
     .replace(/[̀-ͯ]/g, '')

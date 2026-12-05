@@ -1,5 +1,6 @@
 import { showAnalysisInput, computeMatchScore } from './analysis'
 import { requestFileInput, showBaseCvInput } from './cv'
+import { followUpsInput } from './follow-ups'
 import { showCvReviewInput } from './review'
 
 /** opencode prefixes a plugin's tools with its namespace: `show_analysis` reaches the model as `opentowork_show_analysis`. */
@@ -42,9 +43,19 @@ export const displayTools = {
     result: () =>
       'The panel shows the review to the user, who goes through the changes there. Do not repeat them. End your answer now: the panel tells you which changes the user accepted.',
   },
+  suggest_follow_ups: {
+    description:
+      'Suggests up to three next requests under your answer in the opentowork panel, as buttons the user presses to send them. Call it last, when your answer leaves useful next steps: short requests in the user’s language that build on what you found, such as tailoring the CV to the posting, writing the cover letter or applying. Never generic ones such as “Tell me more”. Do not call it when you asked the user a question or wait for them.',
+    input: followUpsInput,
+    result: () =>
+      'The panel shows the suggestions under your answer. End your answer now, without listing them.',
+  },
 } as const
 
 export type DisplayToolName = keyof typeof displayTools
+
+/** The display tools that show a card, a step of the conversation. */
+export type CardToolName = Exclude<DisplayToolName, 'suggest_follow_ups'>
 
 /** The name the model and the event stream use for a display tool. */
 export function displayToolId(name: DisplayToolName): string {
@@ -54,4 +65,10 @@ export function displayToolId(name: DisplayToolName): string {
 /** The display tool behind a name from the event stream, if it is one. */
 export function findDisplayTool(id: string): DisplayToolName | undefined {
   return (Object.keys(displayTools) as DisplayToolName[]).find((name) => displayToolId(name) === id)
+}
+
+/** The display tool behind a name from the event stream, if it shows a card. */
+export function findCardTool(id: string): CardToolName | undefined {
+  const name = findDisplayTool(id)
+  return name === 'suggest_follow_ups' ? undefined : name
 }

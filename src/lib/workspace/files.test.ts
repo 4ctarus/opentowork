@@ -135,3 +135,27 @@ describe('joinPath', () => {
     )
   })
 })
+
+describe('listWorkspaceFolder', () => {
+  it('gives the paths with `/`, as opencode on Windows lists them with `\\`', async () => {
+    const fetchImpl: typeof fetch = async () =>
+      Response.json({
+        location: { directory: 'C:\\Users\\someone\\opentowork' },
+        data: [
+          { path: 'applications\\2026-12-05-acme-qa\\job.md', type: 'file' },
+          { path: 'applications\\2026-12-05-acme-qa\\tailored\\', type: 'directory' },
+        ],
+      })
+    const client = createOpencodeClient(connection, fetchImpl)
+    expect(
+      await listWorkspaceFolder(
+        client,
+        'C:\\Users\\someone\\opentowork',
+        'applications/2026-12-05-acme-qa',
+      ),
+    ).toEqual([
+      { path: 'applications/2026-12-05-acme-qa/job.md', type: 'file' },
+      { path: 'applications/2026-12-05-acme-qa/tailored/', type: 'directory' },
+    ])
+  })
+})

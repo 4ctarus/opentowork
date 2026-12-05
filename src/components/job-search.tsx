@@ -22,6 +22,7 @@ import {
   saveApplication,
   writePosting,
 } from '@/lib/applications'
+import { waitsOnUser } from '@/lib/browse/handoff'
 import { forgetSession, useConversations } from '@/lib/chat/use-conversations'
 import { CvFileError } from '@/lib/cv/extract'
 import { useCvActions } from '@/lib/cv/use-cv-actions'
@@ -29,6 +30,7 @@ import type { Connection, ModelRef, OpencodeClient } from '@/lib/opencode/client
 import { runCommand } from '@/lib/opencode/sessions'
 import { postingKey } from '@/lib/posting/job'
 import { ALL_SITES, readTab } from '@/lib/posting/tab'
+import { useStickyPadding } from '@/lib/use-sticky-padding'
 import { useWidePanel } from '@/lib/use-wide-panel'
 import { applicationPath } from '@/lib/workspace/templates'
 
@@ -85,6 +87,9 @@ export function JobSearch({
     refetchHistory,
     openConversation,
     newChat,
+    renameConversation,
+    archiveConversation,
+    restoreConversation,
   } = useConversations({ connection, client, directory, model, queryKey })
   const {
     cv,
@@ -125,6 +130,7 @@ export function JobSearch({
   })
 
   const wide = useWidePanel()
+  const panelTop = useStickyPadding('top')
   const chatView = useRef<ChatViewHandle>(null)
   const [sheet, setSheet] = useState<PanelSheet | null>(null)
   // The wide panel shows the history and the documents: their sheets close.
@@ -147,6 +153,10 @@ export function JobSearch({
       )}
     </>
   )
+  const startNewChat = () => {
+    setSheet(null)
+    void newChat()
+  }
   const historyList = (
     <HistoryList
       entries={history}
@@ -157,10 +167,10 @@ export function JobSearch({
         setSheet(null)
         void openConversation(entry)
       }}
-      onNewChat={() => {
-        setSheet(null)
-        void newChat()
-      }}
+      onNewChat={startNewChat}
+      onRename={renameConversation}
+      onArchive={archiveConversation}
+      onRestore={restoreConversation}
       onRetry={refetchHistory}
     />
   )
@@ -184,11 +194,11 @@ export function JobSearch({
     return <ConnectionError error="unauthorized" serverUrl={connection.serverUrl} />
 
   return (
-    <div className="flex min-h-0 flex-1">
+    <div className="flex flex-1">
       {wide && (
         <nav
           aria-label={i18n.t('history.title')}
-          className="flex w-72 shrink-0 flex-col gap-2 overflow-y-auto border-e border-line px-4 pb-6"
+          className="sticky top-0 flex h-dvh w-72 shrink-0 flex-col gap-2 overflow-y-auto border-e border-line px-4 pb-6"
         >
           <h2 className="flex h-14 shrink-0 items-center text-base font-semibold">
             {i18n.t('history.title')}
@@ -198,38 +208,38 @@ export function JobSearch({
       )}
 
       <div className="flex min-w-0 flex-1 flex-col">
-        <PanelHeader
-          title={conversationTitle({ application, title: historyEntry?.title })}
-          description={application?.company}
-          back={
-            view.kind === 'application'
-              ? { label: i18n.t('chat.general'), onClick: () => setView({ kind: 'general' }) }
-              : undefined
-          }
-          sheet={sheet}
-          onSheetChange={setSheet}
-          history={wide ? undefined : historyList}
-          documents={wide ? undefined : panel}
-          settings={settings}
-        />
-        <main className="mx-auto flex min-h-0 w-full max-w-2xl flex-1 flex-col gap-3 px-4 pb-4">
+        <div ref={panelTop} className="sticky top-0 z-10 bg-page">
+          <PanelHeader
+            title={conversationTitle({ application, title: historyEntry?.title })}
+            description={application?.company}
+            onNewChat={wide ? undefined : startNewChat}
+            sheet={sheet}
+            onSheetChange={setSheet}
+            history={wide ? undefined : historyList}
+            documents={wide ? undefined : panel}
+            settings={settings}
+          />
           {tab && (
-            <PageBar
-              tab={tab}
-              analyzed={tabApplication !== undefined}
-              pending={analyze.isPending}
-              error={analyze.variables === tab.id ? analyze.error : null}
-              serverUrl={connection.serverUrl}
-              onAnalyze={() => analyze.mutate(tab.id)}
-              onAllowAllSites={() => {
-                // Called from the click itself: the browser asks the user only during a user gesture.
-                void browser.permissions
-                  .request({ origins: ALL_SITES })
-                  .then((granted) => granted && analyze.mutate(tab.id))
-              }}
-            />
+            <div className="mx-auto w-full max-w-2xl px-4 pb-3">
+              <PageBar
+                tab={tab}
+                analyzed={tabApplication !== undefined}
+                waiting={waitsOnUser(chat)}
+                pending={analyze.isPending}
+                error={analyze.variables === tab.id ? analyze.error : null}
+                serverUrl={connection.serverUrl}
+                onAnalyze={() => analyze.mutate(tab.id)}
+                onAllowAllSites={() => {
+                  // Called from the click itself: the browser asks the user only during a user gesture.
+                  void browser.permissions
+                    .request({ origins: ALL_SITES })
+                    .then((granted) => granted && analyze.mutate(tab.id))
+                }}
+              />
+            </div>
           )}
-
+        </div>
+        <main className="mx-auto flex w-full max-w-2xl flex-1 flex-col gap-3 px-4">
           {cvError &&
             (cvError instanceof CvFileError ? (
               <Notice tone="danger">
@@ -246,6 +256,8 @@ export function JobSearch({
             ref={chatView}
             connection={connection}
             client={client}
+            directory={directory}
+            folder={application?.folder}
             sessionID={sessionID}
             chat={chat}
             dispatch={dispatch}
@@ -262,7 +274,10 @@ export function JobSearch({
       </div>
 
       {wide && (
-        <aside aria-label={i18n.t('documents.title')} className="w-80 shrink-0 overflow-y-auto p-4">
+        <aside
+          aria-label={i18n.t('documents.title')}
+          className="sticky top-0 max-h-dvh w-80 shrink-0 self-start overflow-y-auto p-4"
+        >
           <Card>{panel}</Card>
         </aside>
       )}

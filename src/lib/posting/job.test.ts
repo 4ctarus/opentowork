@@ -1,6 +1,13 @@
 import { describe, expect, it } from 'vitest'
 
-import { applicationFolderName, jobFile, pageReadingSchema, postingKey } from './job'
+import {
+  applicationFolderName,
+  jobFile,
+  jobText,
+  MAX_LINE_LENGTH,
+  pageReadingSchema,
+  postingKey,
+} from './job'
 
 describe('postingKey', () => {
   it('drops the fragment and tracking parameters, and sorts the others', () => {
@@ -54,6 +61,37 @@ describe('jobFile', () => {
     }
     expect(jobFile(reading, new Date('2026-12-04T10:00:00Z')).readAt).toBe(
       '2026-12-04T10:00:00.000Z',
+    )
+  })
+
+  it('leaves the text to job.md', () => {
+    const reading = {
+      url: 'https://jobs.example/1',
+      source: 'page' as const,
+      title: 'QA',
+      text: 'Hi',
+    }
+    expect(jobFile(reading, new Date())).not.toHaveProperty('text')
+  })
+})
+
+describe('jobText', () => {
+  it('keeps the lines of the text', () => {
+    expect(jobText('Join us.\n\n- Playwright\n- CI/CD')).toBe('Join us.\n\n- Playwright\n- CI/CD\n')
+  })
+
+  it('wraps a long paragraph at spaces, without losing a word', () => {
+    const paragraph = 'automation '.repeat(500).trim()
+    const lines = jobText(paragraph).trimEnd().split('\n')
+    expect(lines.length).toBeGreaterThan(1)
+    for (const line of lines) expect(line.length).toBeLessThanOrEqual(MAX_LINE_LENGTH)
+    expect(lines.join(' ')).toBe(paragraph)
+  })
+
+  it('cuts a long line that has no space', () => {
+    const word = 'x'.repeat(MAX_LINE_LENGTH * 2 + 10)
+    expect(jobText(word)).toBe(
+      `${'x'.repeat(MAX_LINE_LENGTH)}\n${'x'.repeat(MAX_LINE_LENGTH)}\n${'x'.repeat(10)}\n`,
     )
   })
 })

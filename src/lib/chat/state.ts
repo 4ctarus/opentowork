@@ -28,6 +28,29 @@ export interface PermissionRequest {
   id: string
   action: string
   resources: string[]
+  /** What the tool that asks was called with: browse's `tab`, `ref`, `files`… */
+  input?: unknown
+  /** The id of the tool call that asks. */
+  callID?: string
+}
+
+/** A request as opencode gives it, in `permission.asked` and `GET /api/session/{id}/permission`. */
+export function permissionRequest(request: {
+  id: string
+  action: string
+  resources: string[]
+  metadata?: object
+  source?: { id: string }
+}): PermissionRequest {
+  const { id, action, resources, metadata, source } = request
+  const input = metadata && 'input' in metadata ? metadata.input : undefined
+  return {
+    id,
+    action,
+    resources,
+    ...(input === undefined ? {} : { input }),
+    ...(source ? { callID: source.id } : {}),
+  }
 }
 
 export interface ChatState {
@@ -257,9 +280,9 @@ export function applyEvent(state: ChatState, event: { type: string; data: unknow
       return { ...state, usage: { cost, tokens } }
     }
     case 'permission.asked': {
-      const { id, action, resources } = event.data as EventData<'permission.asked'>
-      if (state.permissions.some((request) => request.id === id)) return state
-      return { ...state, permissions: [...state.permissions, { id, action, resources }] }
+      const data = event.data as EventData<'permission.asked'>
+      if (state.permissions.some((request) => request.id === data.id)) return state
+      return { ...state, permissions: [...state.permissions, permissionRequest(data)] }
     }
     case 'permission.replied': {
       const { requestID } = event.data as EventData<'permission.replied'>

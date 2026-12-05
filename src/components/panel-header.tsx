@@ -2,14 +2,13 @@ import { type ReactNode, useState } from 'react'
 
 import { i18n } from '#i18n'
 import {
-  ArrowLeft,
+  Add,
   Document,
   Icon,
   type LimeIcon,
   RecentlyViewed,
   Settings,
 } from '@/components/lime/icon'
-import { Button } from '@/components/lime/ui/button'
 import { Sheet, SheetBody, SheetContent, SheetHeader, SheetTitle } from '@/components/lime/ui/sheet'
 import { Toolbar, ToolbarButton } from '@/components/lime/ui/toolbar'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/lime/ui/tooltip'
@@ -43,7 +42,7 @@ function ToolbarIconButton({
 export function PanelHeader({
   title,
   description,
-  back,
+  onNewChat,
   sheet,
   onSheetChange,
   history,
@@ -52,7 +51,8 @@ export function PanelHeader({
 }: {
   title: string
   description?: string
-  back?: { label: string; onClick: () => void }
+  /** Given when the history, and its New chat button, are in a sheet. */
+  onNewChat?: () => void
   sheet: PanelSheet | null
   onSheetChange: (sheet: PanelSheet | null) => void
   history?: ReactNode
@@ -70,30 +70,15 @@ export function PanelHeader({
   if (sheet && sheet !== shown) setShown(sheet)
   return (
     <header className="flex h-14 shrink-0 items-center gap-3 px-4">
-      {back && (
-        <Tooltip>
-          <TooltipTrigger
-            render={
-              <Button
-                variant="ghost"
-                size="icon-sm"
-                className="-ms-2"
-                aria-label={back.label}
-                onClick={back.onClick}
-              >
-                <Icon icon={ArrowLeft} />
-              </Button>
-            }
-          />
-          <TooltipContent side="bottom">{back.label}</TooltipContent>
-        </Tooltip>
-      )}
       <div className="min-w-0 flex-1">
         <h1 className="truncate text-base leading-tight font-semibold">{title}</h1>
         {description && <p className="truncate text-sm text-fg-2">{description}</p>}
       </div>
-      {available.length > 0 && (
+      {(onNewChat || available.length > 0) && (
         <Toolbar aria-label={i18n.t('toolbar.label')}>
+          {onNewChat && (
+            <ToolbarIconButton icon={Add} label={i18n.t('chat.newChat')} onClick={onNewChat} />
+          )}
           {available.map((name) => (
             <ToolbarIconButton
               key={name}

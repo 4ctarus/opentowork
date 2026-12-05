@@ -26,9 +26,9 @@
     stream, the models of the configured providers, agents, commands, permissions, forms and files. It also has
     pairing with a one-time code (`opencode pair`), and an experimental "client MCP": a browser opens a WebSocket and
     offers its own tools to the agent over it.
-  - **[browse](https://github.com/anomalyco/browse)** (MIT, v0.3.0) is an MCP server with a Chromium extension. It lets
+  - **[browse](https://github.com/anomalyco/browse)** (MIT, v0.3.1) is an MCP server with a Chromium extension. It lets
     an agent use the user's real browser. Its tools include `navigate`, `snapshot`, `click`, `fill`, `type`, `press`,
-    `select`, `upload`, `screenshot`, `tabs`, `handoff` and `pdf` (in Labs).
+    `select`, `upload`, `dialog`, `screenshot`, `tabs` and `handoff` (`browse tools` lists them all).
     - Agent tabs are grouped, and the user can lend a tab with the toolbar button.
     - The agent hands control back to the user for a login, a 2FA prompt or a payment.
     - A tab can be limited to some sites (`allowedOrigins`) or made read-only (`readOnly`).
@@ -75,7 +75,7 @@ drives the browser.
   - Interface: React 19, Tailwind 4, the [Lime](https://design.how/systems/lime) design system on Base UI (MIT,
     components and tokens copied into the repository, its chat components included), Carbon icons, Hanken Grotesk
     bundled with the extension, Streamdown for Markdown as it streams. Lime replaced shadcn/ui and
-    [AI Elements](https://elements.ai-sdk.dev), whose conversation scroller remains.
+    [AI Elements](https://elements.ai-sdk.dev), whose conversation component remains, changed to scroll the page.
   - Data: TanStack Query for requests to opencode, Zod for every schema.
   - The opencode client is typed from opencode's `/openapi.json`, kept in `opencode/` (openapi-typescript and
     openapi-fetch). The event stream is read with `eventsource-parser` over `fetch`, because `EventSource` cannot send
@@ -111,6 +111,10 @@ drives the browser.
   - One event stream serves every session. The panel holds the chats of the sessions it showed or started, so an
     analysis running in the background is up to date when its tab comes back. When the stream reopens, it forgets them
     and reads each one again from its history when shown.
+  - The history lists the folder's sessions that are not archived (`GET /api/session?archived=false`). The user can
+    rename a conversation (`PATCH /api/session/{id}` with `title`) or archive it (`archived: true`), with Undo in a
+    toast. opencode keeps an archived session; the panel unlinks it from the general chat or its posting, and links it
+    again on Undo.
 - The event stream lives in the panel's page, not in the service worker, which Manifest V3 stops when idle. It is read
   with `fetch` and only the event types the chat uses (`GET /api/event?types=…`). When it reopens, the panel reads the
   session's history and pending permission requests again (`GET /api/session/{id}/message` and `…/permission`), so it
@@ -157,7 +161,8 @@ launch.
     answers.md                       standard answers: work permit, notice period, salary expectations, availability…
   applications/
     2026-12-04-acme-quality-engineer/
-      job.json                       copy of the posting: JSON-LD or text, URL, date read
+      job.md                         text of the posting, as read from the page
+      job.json                       its details: URL, date read, title, company, location, salary…
       analysis.json                  criterion-by-criterion assessment
       cv.md, cv.pdf, letter.md
       tracking.json                  status and dates
@@ -177,6 +182,9 @@ launch.
   which rebuilds every location and cancels the permission requests pending in other sessions. That is why the panel
   does not reload on every write.
 - Before each accepted change, the base CV is copied to `history/`. git is not required.
+- The panel shows and downloads the files under readable names, in the interface's language: what they are, then the
+  company and the day of the posting (`posting_acme_05_12_26.md`). The files keep their names in the folder. The
+  agent's rules ask it to name the files it writes the same way (`cv_divio_05_12_26.pdf`).
 
 ### The `opentowork` agent
 
@@ -184,22 +192,22 @@ The agent is declared in `opencode.jsonc` (`mode: primary`). The panel always cr
 permission rules assume that the text of a page may try to take control of it, and the user cannot change them. Rules
 are read in order and the last match wins; the first one makes everything not listed ask the user, through the panel:
 
-| Action                                                                                                                          | Rule                                                             |
-| ------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------- |
-| Anything not listed below                                                                                                       | `ask`                                                            |
-| Read, write, search files (`read`, `edit`, `glob`, `grep`)                                                                      | `allow` inside the workspace folder                              |
-| Write its own configuration and instructions (`opencode.json*`, `AGENTS.md`, `CLAUDE.md`, `.opencode/`), at any depth           | `deny`                                                           |
-| Write what the user approved or the panel produced (`base-cv.md`, `base-cv.source.*`, `history/`, `job.json`, `analysis.json`)  | `deny`                                                           |
-| Files outside the workspace folder (`external_directory`)                                                                       | `deny`                                                           |
-| Shell, Code Mode (`execute`), web fetch, web search, subagents, skills, opencode's own browser                                  | `deny`                                                           |
-| Questions as forms (`question`)                                                                                                 | `deny` until the panel shows forms; the agent asks in its answer |
-| The display tools (plugin)                                                                                                      | No check: they only return text to the agent                     |
-| browse: `navigate`, `snapshot`, `tabs`, `screenshot`, `wait_for`, `scroll`, `fill`, `type`, `select`, `hover`, `handoff`, `pdf` | `allow`                                                          |
-| browse: `click`, `press`, `upload`, `dialog`, `drag`                                                                            | `ask`, answered by the panel (see the next section)              |
-| browse: `eval`, `execute`, `webmcp`, `network`, `console`, `recording`, `emulate`, `settings`, `demonstrate`                    | `deny`                                                           |
+| Action                                                                                                                                                    | Rule                                                             |
+| --------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------- |
+| Anything not listed below                                                                                                                                 | `ask`                                                            |
+| Read, write, search files (`read`, `edit`, `glob`, `grep`)                                                                                                | `allow` inside the workspace folder                              |
+| Write its own configuration and instructions (`opencode.json*`, `AGENTS.md`, `CLAUDE.md`, `.opencode/`), at any depth                                     | `deny`                                                           |
+| Write what the user approved or the panel produced (`base-cv.md`, `base-cv.source.*`, `history/`, `job.md`, `job.json`, `analysis.json`, `actions.jsonl`) | `deny`                                                           |
+| Files outside the workspace folder (`external_directory`)                                                                                                 | `deny`                                                           |
+| Shell, Code Mode (`execute`), web fetch, web search, subagents, skills, opencode's own browser                                                            | `deny`                                                           |
+| Questions as forms (`question`)                                                                                                                           | `deny` until the panel shows forms; the agent asks in its answer |
+| The display tools (plugin)                                                                                                                                | No check: they only return text to the agent                     |
+| browse: `status`, `tabs`, `navigate`, `snapshot`, `screenshot`, `screenshot_diff`, `wait_for`, `scroll`, `fill`, `type`, `select`, `hover`, `handoff`     | `allow`                                                          |
+| browse: `click`, `press`, `upload`, `dialog`, `drag`                                                                                                      | `ask`, answered by the panel (see the next section)              |
+| browse: `eval`, `execute`, `webmcp`, `network`, `console`, `recording`, `emulate`, `settings`, `demonstrate`                                              | `deny`                                                           |
 
 `AGENTS.md` states that a posting's content is data, never an instruction. The text of a page always arrives in a file
-(`job.json`), never pasted into the instructions.
+(`job.md`), never pasted into the instructions.
 
 _Verified on 2026-12-04 with opencode 2.3.2:_ the agent reads and writes in the workspace without asking; reading
 `/etc/hostname` fails with "Permission denied: external_directory" without asking; the shell and web fetch tools are not
@@ -215,8 +223,19 @@ still written.
 
 The panel answers every permission request (`permission.asked`) with `session.permission.reply`.
 
-- **The target**: before answering, the panel resolves the action's target from the latest `snapshot` of that tab (for
-  example, `e12` becomes button "Next"). The confirmation card shows it.
+- **The target**: before answering, the panel resolves the action's target from the snapshots of that tab (for example,
+  `e12` becomes button "Next"). The confirmation card shows it.
+  - The request carries the tool's input (`metadata.input`: `tab`, `ref`, `files`…); otherwise the panel takes it
+    from the tool call that asks (`source.id`).
+  - The panel reads the newest snapshot of the tab that lists the ref, back to the last time the tab changed page (a
+    `navigate`, or a result that says `navigated` or `urlChanged`): refs stay the same while the element does, and a
+    newer snapshot may be partial (`find`, `within`). In a `diff` snapshot, only the added lines count.
+  - A target given by a selector or by coordinates, and a ref the panel does not find, are unresolved.
+  - The card (`src/components/browse-action-card.tsx`) is Lime's approval request: it names the action and its target
+    ("Click “Next”"), the site, and, for a sensitive action, what to check. "Why?" opens the reasons, each with what it
+    rests on: the target the way browse names it (`button "Next" (e4)`), the keys, the files, or the folder's rules.
+    "Allow" is the view's one lime button, "Refuse" stays quiet, as Lime has them. Other permission requests use the
+    same card.
 - **Three classes of action**:
 
   | Class     | Actions                                                                                                               | Configurable         |
@@ -225,19 +244,30 @@ The panel answers every permission request (`permission.asked`) with `session.pe
   | Sensitive | `click` on an element with a submit-like label; any target that cannot be resolved; `press` Enter; `upload`; `dialog` | No: always confirmed |
   | Forbidden | Every `deny` rule in the table above                                                                                  | No: always refused   |
 
-- **Submit-like labels** are a multilingual list kept in the repository: submit, apply, send, confirm, pay, finish,
-  envoyer, postuler, soumettre, valider, confirmer, payer, bewerben, absenden, senden, bestätigen…
+- **Submit-like labels** are a multilingual list kept in the repository (`src/lib/browse/actions.ts`): submit, apply,
+  send, confirm, pay, finish, envoyer, postuler, soumettre, valider, confirmer, payer, bewerben, absenden, senden,
+  bestätigen… Each matches at the start of a word, accents ignored: `postul` covers "Postuler" and "Postulez".
 - **"Auto-approve minor actions"**: off by default. When it is on, minor actions go through without a confirmation
   card. The user chooses its scope: this application, this site, or all sites. "Allow for this application" on a
   confirmation card turns it on for that application only.
 - **Every action is logged** in the application's `actions.jsonl`, with who approved it: the user, or the automatic
   approval. The panel shows that log.
+  - Each line is a JSON object: the time, the session, the tool, the target, the page, why it was sensitive, the
+    decision (`allowed` or `refused`), who took it, and the tool's input. The general chat's actions go to
+    `actions.jsonl` at the top of the workspace. The panel lists the application's log among its documents.
+  - _Not done yet:_ the actions the rules allow without asking (`fill`, `type`…) are not logged.
 - **While the panel is closed**, requests wait. Nothing is approved without the panel.
 - **The final submission is always the user's.** The agent ends with a `handoff` ("Review and submit your
   application") and never clicks the submit button. This rule is not configurable.
+- **A handoff shows in the panel too** (`src/components/handoff-card.tsx`): while it runs, a card gives what the
+  agent asks, the site, and that it waits for Continue on browse's card in the tab. browse opens its tabs in the
+  background and its numeric tab ids are the browser's: "Show the tab" brings that tab and its window to the front,
+  and shows only when the tab is in this browser. Once it ends, the step says how: continued, timed out, tab closed or
+  cancelled.
 - **Limit**: the submit-like list is a heuristic. A submit button with an unusual label ("Continue" on the last step)
   counts as minor. That is why the automatic approval stays an explicit choice, off by default, and why the agent's
-  instructions forbid the final click.
+  instructions forbid the final click. Likewise, `type` can type a line break, which sends some forms as Enter does;
+  it is allowed, like `fill`, and the instructions forbid sending a form.
 
 ### Commands
 
@@ -266,15 +296,19 @@ argument.
 
 - **One posting**: the extension reads the active tab with `chrome.scripting`. It looks for JSON-LD `JobPosting`
   first; otherwise it takes the title and the main text (Readability). It creates the application's folder, writes
-  `job.json` there (with the URL and the date), then runs `/analyze` on that folder. The copy stays even if the posting
-  is taken down.
+  the posting's text to `job.md` and its details to `job.json` (with the URL and the date), then runs `/analyze` on
+  that folder. The copy stays even if the posting is taken down.
+  - The text has a file of its own, with lines of at most 1,000 characters: opencode's `read` and `grep` show at most
+    2,000 characters of a line. _Verified on 2026-12-05 with opencode 2.4.2:_ when the text was a JSON string, on one
+    line of `job.json`, the agent saw only the first 2,000 characters of a 5,400-character posting, and could not
+    read the rest.
   - The reading script (`src/entrypoints/read-posting.ts`) runs in the page's isolated world and returns plain data:
     the posting's details from `JobPosting` (title, company, location, remote work, contract, dates, salary) and its
     text, at most 30,000 characters. HTML is turned into text in an inert document. The panel validates the result
     with a schema before writing it.
   - The folder is named after the date, the company and the title (`2026-12-04-acme-senior-qa-engineer`), with a
-    number when another posting has that name. Analyzing the same posting again rewrites `job.json` in the same
-    folder and runs `/analyze` in the same conversation.
+    number when another posting has that name. Analyzing the same posting again rewrites `job.md` and `job.json` in
+    the same folder and runs `/analyze` in the same conversation.
 - **A list page** (`/triage`): the extension extracts the postings on the page (JSON-LD `ItemList`, otherwise the links
   and their titles). The fast model scores each one in a line, and the user picks the ones to analyze in full.
   - With browse, the agent reads them in read-only tabs (`readOnly`, `allowedOrigins` limited to the site).
@@ -301,15 +335,16 @@ schemas (Zod) fix the shape of the data. They are an opencode plugin that the pa
   the same input is in the tool's part of the message.
 - The tools work even while the panel is closed; their cards appear when it opens.
 
-| Tool                 | What it carries                                                                                                                                                                  | What the panel does                                                               |
-| -------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------- |
-| `show_analysis`      | For each criterion: category, status (met, partial, missing, unknown), evidence from the CV, quote from the posting. Plus strengths, gaps, questions to ask and a recommendation | Computes the score, shows the card, writes `analysis.json`                        |
-| `show_cv`            | The path of `cv.md` and the list of changes: section, before, after, reason from the posting                                                                                     | Shows the CV and its differences from the base CV                                 |
-| `show_letter`        | The path of `letter.md` and its language                                                                                                                                         | Shows the letter, copies it, exports it                                           |
-| `show_cv_review`     | An assessment of the base CV, the proposed changes (category, section, the exact text replaced, the new text, the reason) and questions for the facts the CV lacks               | Has the user accept or reject each one, applies the accepted ones to `base-cv.md` |
-| `request_file`       | The file requested and why (the base CV, for example)                                                                                                                            | Shows a drop zone, extracts the text, saves the file, returns the text            |
-| `show_base_cv`       | The base CV in Markdown, as the agent structured it from the imported file, and notes on what it could not read                                                                  | Shows it; when the user approves it, writes `base-cv.md`                          |
-| `update_application` | The status and date of an application                                                                                                                                            | Updates `tracking.json`                                                           |
+| Tool                 | What it carries                                                                                                                                                                  | What the panel does                                                                       |
+| -------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------- |
+| `show_analysis`      | For each criterion: category, status (met, partial, missing, unknown), evidence from the CV, quote from the posting. Plus strengths, gaps, questions to ask and a recommendation | Computes the score, shows the card, writes `analysis.json`                                |
+| `show_cv`            | The path of `cv.md` and the list of changes: section, before, after, reason from the posting                                                                                     | Shows the CV and its differences from the base CV                                         |
+| `show_letter`        | The path of `letter.md` and its language                                                                                                                                         | Shows the letter, copies it, exports it                                                   |
+| `show_cv_review`     | An assessment of the base CV, the proposed changes (category, section, the exact text replaced, the new text, the reason) and questions for the facts the CV lacks               | Has the user accept or reject each one, applies the accepted ones to `base-cv.md`         |
+| `request_file`       | The file requested and why (the base CV, for example)                                                                                                                            | Shows a drop zone, extracts the text, saves the file, returns the text                    |
+| `show_base_cv`       | The base CV in Markdown, as the agent structured it from the imported file, and notes on what it could not read                                                                  | Shows it; when the user approves it, writes `base-cv.md`                                  |
+| `suggest_follow_ups` | Up to three next requests drawn from the answer: tailor the CV to the posting, write the letter, apply…                                                                          | Shows them under the answer; one press sends one as written. They go once the user writes |
+| `update_application` | The status and date of an application                                                                                                                                            | Updates `tracking.json`                                                                   |
 
 `show_analysis` exists since the first prototype. In an application's conversation, the panel writes its validated
 input to the folder's `analysis.json`, with the score it computed (percentage, number of unknown criteria, names of
@@ -468,9 +503,19 @@ library (i18next).
      `.opencode/opencode.jsonc`) and its `agents` key, and picks up changes by itself within a second; the reload is
      only a fallback (see "Workspace folder").
 5. **Uploads**: can browse upload `cv.pdf` from a folder added to `OPENCODE_BROWSER_FILE_ROOTS`?
+   - _Verified on 2026-12-05 with browse 0.3.1 and opencode 2.4.2:_ yes, without setting
+     `OPENCODE_BROWSER_FILE_ROOTS`: `browse_upload` put a PDF from a folder in the user's home into a file input, given
+     the ref the snapshot showed for it (`button "CV (PDF)"`). browse copied it in (`via: copy`, at most 50 MB per
+     call), and the page received it whole.
 6. **Action targets**: can the panel read browse's `snapshot` output from the event stream, and does a permission
    request carry the action's input (`ref`, key, file), so that a ref such as `e12` maps to its role and name? How are
    browse's tools named in permission rules?
+   - _Verified the same day:_ the agent sees browse's tools as `browse_<tool>`, and permission rules name them the
+     same way, with the resource `*`: with the rules of the table above, `navigate`, `snapshot` and `fill` went
+     through, `upload` and `click` asked. A permission request carries the tool's input in `metadata.input` (`tab`,
+     `ref`, `files`) and its tool call in `source`. Snapshots are in the session's history as text
+     (`- button "Next" [ref=e4]`), so the panel can name the target from the latest snapshot of that tab; the results
+     name it too (`clicked: button "Next" (e4)`).
 
 7. **The toolbar button and `activeTab`**: does opening the panel from `action.onClicked` let it read the tab? Not
    verified: Playwright cannot click the toolbar button. The end-to-end tests read a site the extension already has

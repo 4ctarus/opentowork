@@ -1,8 +1,15 @@
 import { describe, expect, it } from 'vitest'
 
 import type { ApplicationRecord } from './applications'
-import type { ChatState } from './chat/state'
-import { conversationDocuments, conversationSteps, historyEntries } from './conversations'
+import type { ChatMessage, ChatState } from './chat/state'
+import {
+  type ConversationDocument,
+  conversationDocuments,
+  conversationSteps,
+  documentFileName,
+  historyEntries,
+  latestFollowUps,
+} from './conversations'
 import { displayToolId } from './display-tools'
 import type { SessionInfo } from './opencode/sessions'
 import type { WorkspaceEntry } from './workspace/files'
@@ -41,13 +48,20 @@ describe('historyEntries', () => {
         session('ses_other', { agent: 'build' }),
         session('ses_general', { title: 'opentowork' }),
         session('ses_named', { title: 'Salary questions' }),
+        session('ses_renamed', { title: 'Acme, second round' }),
       ],
-      [application],
+      [application, { ...application, key: 'https://jobs.example/2', sessionID: 'ses_renamed' }],
     )
     expect(entries).toEqual([
-      { sessionID: 'ses_posting', application, title: 'QA Engineer · Acme', updated: 9 },
+      { sessionID: 'ses_posting', application, title: undefined, updated: 9 },
       { sessionID: 'ses_general', application: undefined, title: undefined, updated: 2 },
       { sessionID: 'ses_named', application: undefined, title: 'Salary questions', updated: 2 },
+      {
+        sessionID: 'ses_renamed',
+        application: { ...application, key: 'https://jobs.example/2', sessionID: 'ses_renamed' },
+        title: 'Acme, second round',
+        updated: 2,
+      },
     ])
   })
 })
@@ -66,14 +80,18 @@ describe('conversationDocuments', () => {
           { path: `${folder}/tailored/`, type: 'directory' },
           { path: `${folder}/analysis.json`, type: 'file' },
           { path: `${folder}/job.json`, type: 'file' },
+          { path: `${folder}/job.md`, type: 'file' },
+          { path: `${folder}/actions.jsonl`, type: 'file' },
         ],
         [`${folder}/tailored`]: [{ path: `${folder}/tailored/cv.md`, type: 'file' }],
       }),
       application,
     )
     expect(documents.map(({ name, kind }) => [name, kind])).toEqual([
-      ['job.json', 'posting'],
+      ['job.md', 'posting'],
+      ['job.json', 'posting-details'],
       ['analysis.json', 'analysis'],
+      ['actions.jsonl', 'actions'],
       ['notes.md', 'file'],
       ['cv.md', 'file'],
     ])
@@ -158,6 +176,12 @@ describe('conversationSteps', () => {
             },
             {
               type: 'tool',
+              id: 'call_next',
+              name: displayToolId('suggest_follow_ups'),
+              state: 'completed',
+            },
+            {
+              type: 'tool',
               id: 'call_running',
               name: displayToolId('show_base_cv'),
               state: 'running',
@@ -176,5 +200,110 @@ describe('conversationSteps', () => {
       { kind: 'card', id: 'call_show', name: 'show_analysis' },
     ])
     expect(conversationSteps(undefined)).toEqual([])
+  })
+})
+
+describe('documentFileName', () => {
+  const words = {
+    posting: 'offre',
+    analysis: 'analyse',
+    actions: 'actions',
+    baseCv: 'cv-base',
+    importedCv: 'cv-importe',
+    criteria: 'criteres',
+  }
+  const document = (path: string, kind: ConversationDocument['kind']) =>
+    ({ path, name: path.slice(path.lastIndexOf('/') + 1), kind }) as ConversationDocument
+
+  it("names a posting's files after what they are, the company and the day", () => {
+    const folder = 'applications/2026-12-05-acme-qa'
+    const posting = { ...application, company: 'Société Générale & Co' }
+    expect(
+      [
+        document(`${folder}/job.md`, 'posting'),
+        document(`${folder}/job.json`, 'posting-details'),
+        document(`${folder}/analysis.json`, 'analysis'),
+        document(`${folder}/actions.jsonl`, 'actions'),
+        document(`${folder}/cv_acme_05_12_26.pdf`, 'file'),
+      ].map((each) => documentFileName(each, posting, words)),
+    ).toEqual([
+      'offre_societe-generale-co_05_12_26.md',
+      'offre_societe-generale-co_05_12_26.json',
+      'analyse_societe-generale-co_05_12_26.json',
+      'actions_societe-generale-co_05_12_26.jsonl',
+      'cv_acme_05_12_26.pdf',
+    ])
+  })
+
+  it("uses the posting's title when it has no company", () => {
+    const posting = { ...application, company: undefined }
+    expect(documentFileName(document('a/job.md', 'posting'), posting, words)).toBe(
+      'offre_qa-engineer_05_12_26.md',
+    )
+  })
+
+  it('names the files of the general chat', () => {
+    expect(
+      [
+        document('profiles/main/base-cv.md', 'base-cv'),
+        document('profiles/main/base-cv.source.pdf', 'imported-cv'),
+        document('profiles/main/criteria.md', 'criteria'),
+      ].map((each) => documentFileName(each, undefined, words)),
+    ).toEqual(['cv-base.md', 'cv-importe.pdf', 'criteres.md'])
+    const replaced: ConversationDocument = {
+      path: 'profiles/main/history/base-cv.2026-12-04T12-30-15Z.md',
+      name: 'base-cv.2026-12-04T12-30-15Z.md',
+      kind: 'previous-cv',
+      replacedAt: new Date('2026-12-04T12:30:15Z'),
+    }
+    expect(documentFileName(replaced, undefined, words)).toBe('cv-base_04_12_26.md')
+  })
+})
+
+describe('latestFollowUps', () => {
+  const user = (id: string): ChatMessage => ({
+    id,
+    role: 'user',
+    parts: [{ type: 'text', id: `${id}_text`, text: 'Evaluate it', streaming: false }],
+  })
+  const answer = (id: string, suggestions: unknown): ChatMessage => ({
+    id,
+    role: 'assistant',
+    parts: [
+      { type: 'text', id: `${id}_text`, text: 'A good match.', streaming: false },
+      {
+        type: 'tool',
+        id: `${id}_next`,
+        name: displayToolId('suggest_follow_ups'),
+        state: 'completed',
+        input: { suggestions },
+      },
+    ],
+  })
+
+  it("gives the latest answer's suggestions", () => {
+    const suggestions = ['Tailor my CV to this posting', ' Write the cover letter ', 'Apply to it']
+    expect(latestFollowUps([user('msg_1'), answer('msg_2', suggestions)])).toEqual([
+      'Tailor my CV to this posting',
+      'Write the cover letter',
+      'Apply to it',
+    ])
+  })
+
+  it('gives none once the user wrote again, or for an invalid call', () => {
+    expect(latestFollowUps([answer('msg_1', ['Apply to it']), user('msg_2')])).toEqual([])
+    expect(latestFollowUps([user('msg_1'), answer('msg_2', ['a', 'b', 'c', 'd'])])).toEqual([])
+    expect(latestFollowUps([user('msg_1'), answer('msg_2', [])])).toEqual([])
+    expect(latestFollowUps([])).toEqual([])
+  })
+
+  it('ignores the suggestions of an earlier answer', () => {
+    const earlier = answer('msg_2', ['Apply to it'])
+    const later: ChatMessage = {
+      id: 'msg_4',
+      role: 'assistant',
+      parts: [{ type: 'text', id: 't', text: 'Done.', streaming: false }],
+    }
+    expect(latestFollowUps([user('msg_1'), earlier, user('msg_3'), later])).toEqual([])
   })
 })

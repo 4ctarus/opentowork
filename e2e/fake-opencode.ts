@@ -16,6 +16,8 @@ export type FakeOpencode = {
   requests: { method: string; path: string; origin: string | undefined }[]
   /** Makes every token issued so far invalid, as revoking the pairing does. */
   revokeTokens: () => void
+  /** Ends the handoff that waits on the user, as browse does when they click Continue (`continued`) or close the tab. */
+  finishHandoff: (outcome?: string) => void
   close: () => Promise<void>
 }
 
@@ -135,6 +137,22 @@ function analysisReply(analysis: typeof ANALYSIS): Reply {
   }
 }
 
+type PermissionRequest = { id: string; action: string; resources: string[] } & Record<
+  string,
+  unknown
+>
+
+/** The application form of the browse trial, as browse's snapshot shows it. */
+const FORM_SNAPSHOT = [
+  '- heading "Apply: QA Engineer at Acme" [level=1]',
+  '  - textbox "Full name" [ref=e1]',
+  '  - button "Next" [ref=e4]',
+  '  - button "Submit application" [ref=e6]',
+].join('\n')
+
+/** The next requests the stand-in suggests. */
+export const FOLLOW_UPS = ['Tailor my CV to this posting', 'Write the cover letter']
+
 type Session = {
   id: string
   directory: string
@@ -144,11 +162,12 @@ type Session = {
   history: Record<string, unknown>[]
   busy?: number
   idle?: number
+  archived?: number
   outcome?: string
   /** Ends the running turn early. */
   interrupt?: () => void
-  /** The pending permission request, and how to answer it. */
-  pending?: { id: string; action: string; resources: string[]; reply: (decision: string) => void }
+  /** The pending permission request, as opencode gives it, and how to answer it. */
+  pending?: { request: PermissionRequest; reply: (decision: string) => void }
 }
 
 let counter = 0
@@ -198,6 +217,7 @@ export async function startFakeOpencode(): Promise<FakeOpencode> {
   const sessions = new Map<string, Session>()
   const streams = new Set<{ response: ServerResponse; types: string[] }>()
   let loadsWorkspace = true
+  let endHandoff: ((outcome: string) => void) | undefined
 
   function emit(type: string, data: Record<string, unknown>, directory?: string) {
     const event = {
@@ -225,6 +245,7 @@ export async function startFakeOpencode(): Promise<FakeOpencode> {
         updated: session.updated,
         busy: session.busy,
         idle: session.idle,
+        archived: session.archived,
       },
       outcome: session.outcome,
       title: session.title,
@@ -234,7 +255,11 @@ export async function startFakeOpencode(): Promise<FakeOpencode> {
 
   /**
    * The stand-in agent. It reasons, writes, then calls the display tool, as opencode streams it. A prompt containing
-   * "slowly" keeps writing until it is interrupted; one containing "permission" first asks to fetch a page.
+   * "slowly" keeps writing until it is interrupted; one containing "permission" first asks to fetch a page; one
+   * containing "browse" first takes a snapshot of a form with browse, then asks to click its "Next" button, or its
+   * "Submit application" button when the prompt also contains "submit". One containing "hand off" asks the user to act
+   * in a tab, the one of "tab <id>" in the prompt, and waits until `finishHandoff`. One containing "suggest" ends with
+   * the follow-ups of `FOLLOW_UPS`.
    */
   async function runTurn(session: Session, text: string, reply: Reply = analysisReply(ANALYSIS)) {
     const sessionID = session.id
@@ -256,6 +281,16 @@ export async function startFakeOpencode(): Promise<FakeOpencode> {
     const message = nextId('msg')
     const content: Record<string, unknown>[] = []
     const ids = { sessionID, assistantMessageID: message }
+    // Like opencode, the history has the message while it is written.
+    session.history.push({
+      id: message,
+      time: { created: Date.now() },
+      type: 'assistant',
+      agent: 'opentowork',
+      content,
+      cost: 0,
+      tokens: { input: 1200, output: 340, reasoning: 0, cache: { read: 0, write: 0 } },
+    })
     emit(
       'session.step.started',
       { ...ids, agent: 'opentowork', model: { id: 'claude-sonnet-5-5', providerID: 'anthropic' } },
@@ -274,14 +309,83 @@ export async function startFakeOpencode(): Promise<FakeOpencode> {
     )
     content.push({ type: 'reasoning', text: 'The user wants an evaluation.' })
 
-    if (text.includes('permission')) {
-      const request = { id: 'per_1', action: 'webfetch', resources: ['https://jobs.example/1'] }
+    const ask = async (request: PermissionRequest) => {
       emit('permission.asked', { ...request, sessionID }, at)
       const decision = await new Promise<string>((resolve) => {
-        session.pending = { ...request, reply: resolve }
+        session.pending = { request, reply: resolve }
       })
       session.pending = undefined
       emit('permission.replied', { sessionID, requestID: request.id, reply: decision }, at)
+      return decision
+    }
+    const callTool = (name: string, input: unknown) => {
+      const call = { ...ids, id: nextId('call') }
+      emit('session.tool.input.started', { ...call, name }, at)
+      emit('session.tool.called', { ...call, input, executed: false }, at)
+      return {
+        id: call.id,
+        succeed: (output: string) => {
+          const result = [{ type: 'text', text: output }]
+          emit('session.tool.success', { ...call, content: result, executed: false }, at)
+          content.push({
+            type: 'tool',
+            id: call.id,
+            name,
+            state: { status: 'completed', input, content: result },
+          })
+        },
+        fail: (message: string) => {
+          emit('session.tool.failed', { ...call, error: { message }, executed: false }, at)
+          content.push({
+            type: 'tool',
+            id: call.id,
+            name,
+            state: { status: 'error', input, error: { message } },
+          })
+        },
+      }
+    }
+
+    if (text.includes('permission')) {
+      await ask({ id: 'per_1', action: 'webfetch', resources: ['https://jobs.example/1'] })
+    }
+    if (text.includes('browse')) {
+      callTool('browse_navigate', { tab: '7', url: 'https://jobs.example/apply' }).succeed(
+        JSON.stringify({ url: 'https://jobs.example/apply', navigated: true, tab: '7' }),
+      )
+      callTool('browse_snapshot', { tab: '7' }).succeed(FORM_SNAPSHOT)
+      const input = { tab: '7', ref: text.includes('submit') ? 'e6' : 'e4' }
+      const click = callTool('browse_click', input)
+      const decision = await ask({
+        id: nextId('per'),
+        action: 'browse_click',
+        resources: ['*'],
+        save: ['*'],
+        metadata: { input },
+        source: { type: 'tool', messageID: message, id: click.id },
+      })
+      if (decision === 'reject') click.fail('The user rejected permission to use this tool')
+      else
+        click.succeed(
+          JSON.stringify({ clicked: `(${input.ref})`, url: 'https://jobs.example/apply' }),
+        )
+    }
+
+    if (text.includes('hand off')) {
+      const tab = /tab (\d+)/.exec(text)?.[1] ?? '7'
+      callTool('browse_navigate', { tab, url: 'https://jobs.example/apply' }).succeed(
+        JSON.stringify({ url: 'https://jobs.example/apply', navigated: true, tab: Number(tab) }),
+      )
+      const handoff = callTool('browse_handoff', {
+        tab,
+        message: 'Check the form, click “Submit application”, then Continue.',
+        timeoutSeconds: 600,
+      })
+      const outcome = await new Promise<string>((resolve) => {
+        endHandoff = resolve
+      })
+      endHandoff = undefined
+      handoff.succeed(JSON.stringify({ outcome, tab: Number(tab) }))
     }
 
     emit('session.text.started', { ...ids, ordinal: 0 }, at)
@@ -313,15 +417,11 @@ export async function startFakeOpencode(): Promise<FakeOpencode> {
         state: { status: 'completed', input, content: [{ type: 'text', text: output }] },
       })
     }
-    session.history.push({
-      id: message,
-      time: { created: Date.now() },
-      type: 'assistant',
-      agent: 'opentowork',
-      content,
-      cost: 0,
-      tokens: { input: 1200, output: 340, reasoning: 0, cache: { read: 0, write: 0 } },
-    })
+    if (!interrupted && text.includes('suggest')) {
+      callTool('opentowork_suggest_follow_ups', { suggestions: FOLLOW_UPS }).succeed(
+        'The panel shows the suggestions under your answer. End your answer now, without listing them.',
+      )
+    }
     emit('session.usage.updated', {
       sessionID,
       cost: 0.0123,
@@ -550,8 +650,13 @@ export async function startFakeOpencode(): Promise<FakeOpencode> {
       const at = url.searchParams.get('directory')
       const limit = Number(url.searchParams.get('limit') ?? 50)
       const order = url.searchParams.get('order') === 'asc' ? 1 : -1
+      const archived = url.searchParams.get('archived')
       const data = [...sessions.values()]
         .filter((listed) => !at || listed.directory === at)
+        .filter(
+          (listed) =>
+            archived === null || (listed.archived !== undefined) === (archived === 'true'),
+        )
         .toSorted((a, b) => order * (a.updated - b.updated))
         .slice(0, limit)
         .map(sessionInfo)
@@ -594,6 +699,22 @@ export async function startFakeOpencode(): Promise<FakeOpencode> {
       })
     } else if (session && sessionRoute?.[2] === undefined && request.method === 'GET') {
       json(response, 200, { data: sessionInfo(session) })
+    } else if (session && sessionRoute?.[2] === undefined && request.method === 'PATCH') {
+      const body = JSON.parse(await readBody(request)) as { title?: string; archived?: boolean }
+      response.writeHead(204)
+      response.end()
+      if (body.title !== undefined) {
+        session.title = body.title
+        emit('session.renamed', { sessionID: session.id, title: body.title }, session.directory)
+      }
+      if (body.archived !== undefined) {
+        session.archived = body.archived ? Date.now() : undefined
+        emit(
+          body.archived ? 'session.archived' : 'session.unarchived',
+          { sessionID: session.id },
+          session.directory,
+        )
+      }
     } else if (session && sessionRoute?.[2] === undefined && request.method === 'DELETE') {
       sessions.delete(session.id)
       json(response, 200, { data: true })
@@ -603,16 +724,7 @@ export async function startFakeOpencode(): Promise<FakeOpencode> {
     } else if (session && sessionRoute?.[2] === '/permission' && request.method === 'GET') {
       const { pending } = session
       json(response, 200, {
-        data: pending
-          ? [
-              {
-                id: pending.id,
-                sessionID: session.id,
-                action: pending.action,
-                resources: pending.resources,
-              },
-            ]
-          : [],
+        data: pending ? [{ ...pending.request, sessionID: session.id }] : [],
       })
     } else if (session && sessionRoute?.[2] === '/prompt' && request.method === 'POST') {
       const { text } = JSON.parse(await readBody(request)) as { text: string }
@@ -662,6 +774,7 @@ export async function startFakeOpencode(): Promise<FakeOpencode> {
       loadsWorkspace = loads
     },
     revokeTokens: () => tokens.clear(),
+    finishHandoff: (outcome = 'continued') => endHandoff?.(outcome),
     close: () => {
       for (const stream of streams) stream.response.end()
       server.closeAllConnections()
