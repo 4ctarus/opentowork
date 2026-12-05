@@ -33,7 +33,7 @@ describe('isBaseCvSource', () => {
 })
 
 describe('workspaceTemplate', () => {
-  it('lets the agent use browse alone among the MCP servers', async () => {
+  it('keeps browse alone among the MCP servers of the workspace', async () => {
     const { files } = await workspaceTemplate('')
     const config = files.find((file) => file.path === 'opencode.jsonc')!.content
     const lines = config.split('\n').filter((line) => !line.trim().startsWith('//'))

@@ -202,8 +202,9 @@ The panel shows what these tools receive. Call them rather than writing the same
 const OPENCODE_CONFIG = `// The opentowork extension wrote this file and replaces it when it changes: do not edit it.
 {
   "$schema": "https://opencode.ai/config.json",
-  // The user's MCP servers (decision 0001): browse alone. The others would add their tools and instructions to every
-  // request of the agent. As with the permissions, the last match wins.
+  // The user's MCP servers (decision 0001): browse alone, for every agent in this folder. The others would add their
+  // tools and instructions to every request. As with the permissions, the last match wins; the user's own policies come
+  // after these.
   "policies": [
     { "action": "mcp.use", "resource": "*", "effect": "deny" },
     { "action": "mcp.use", "resource": "browse", "effect": "allow" }
