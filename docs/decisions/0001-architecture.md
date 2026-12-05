@@ -473,9 +473,19 @@ library (i18next).
      `.opencode/opencode.jsonc`) and its `agents` key, and picks up changes by itself within a second; the reload is
      only a fallback (see "Workspace folder").
 5. **Uploads**: can browse upload `cv.pdf` from a folder added to `OPENCODE_BROWSER_FILE_ROOTS`?
+   - _Verified on 2026-12-05 with browse 0.3.1 and opencode 2.4.2:_ yes, without setting
+     `OPENCODE_BROWSER_FILE_ROOTS`: `browse_upload` put a PDF from a folder in the user's home into a file input, given
+     the ref the snapshot showed for it (`button "CV (PDF)"`). browse copied it in (`via: copy`, at most 50 MB per
+     call), and the page received it whole.
 6. **Action targets**: can the panel read browse's `snapshot` output from the event stream, and does a permission
    request carry the action's input (`ref`, key, file), so that a ref such as `e12` maps to its role and name? How are
    browse's tools named in permission rules?
+   - _Verified the same day:_ the agent sees browse's tools as `browse_<tool>`, and permission rules name them the
+     same way, with the resource `*`: with the rules of the table above, `navigate`, `snapshot` and `fill` went
+     through, `upload` and `click` asked. A permission request carries the tool's input in `metadata.input` (`tab`,
+     `ref`, `files`) and its tool call in `source`. Snapshots are in the session's history as text
+     (`- button "Next" [ref=e4]`), so the panel can name the target from the latest snapshot of that tab; the results
+     name it too (`clicked: button "Next" (e4)`).
 
 7. **The toolbar button and `activeTab`**: does opening the panel from `action.onClicked` let it read the tab? Not
    verified: Playwright cannot click the toolbar button. The end-to-end tests read a site the extension already has
