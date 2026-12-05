@@ -150,6 +150,9 @@ const FORM_SNAPSHOT = [
   '  - button "Submit application" [ref=e6]',
 ].join('\n')
 
+/** The next requests the stand-in suggests. */
+export const FOLLOW_UPS = ['Tailor my CV to this posting', 'Write the cover letter']
+
 type Session = {
   id: string
   directory: string
@@ -159,6 +162,7 @@ type Session = {
   history: Record<string, unknown>[]
   busy?: number
   idle?: number
+  archived?: number
   outcome?: string
   /** Ends the running turn early. */
   interrupt?: () => void
@@ -241,6 +245,7 @@ export async function startFakeOpencode(): Promise<FakeOpencode> {
         updated: session.updated,
         busy: session.busy,
         idle: session.idle,
+        archived: session.archived,
       },
       outcome: session.outcome,
       title: session.title,
@@ -253,7 +258,8 @@ export async function startFakeOpencode(): Promise<FakeOpencode> {
    * "slowly" keeps writing until it is interrupted; one containing "permission" first asks to fetch a page; one
    * containing "browse" first takes a snapshot of a form with browse, then asks to click its "Next" button, or its
    * "Submit application" button when the prompt also contains "submit". One containing "hand off" asks the user to act
-   * in a tab, the one of "tab <id>" in the prompt, and waits until `finishHandoff`.
+   * in a tab, the one of "tab <id>" in the prompt, and waits until `finishHandoff`. One containing "suggest" ends with
+   * the follow-ups of `FOLLOW_UPS`.
    */
   async function runTurn(session: Session, text: string, reply: Reply = analysisReply(ANALYSIS)) {
     const sessionID = session.id
@@ -410,6 +416,11 @@ export async function startFakeOpencode(): Promise<FakeOpencode> {
         name: `opentowork_${name}`,
         state: { status: 'completed', input, content: [{ type: 'text', text: output }] },
       })
+    }
+    if (!interrupted && text.includes('suggest')) {
+      callTool('opentowork_suggest_follow_ups', { suggestions: FOLLOW_UPS }).succeed(
+        'The panel shows the suggestions under your answer. End your answer now, without listing them.',
+      )
     }
     emit('session.usage.updated', {
       sessionID,
@@ -639,8 +650,13 @@ export async function startFakeOpencode(): Promise<FakeOpencode> {
       const at = url.searchParams.get('directory')
       const limit = Number(url.searchParams.get('limit') ?? 50)
       const order = url.searchParams.get('order') === 'asc' ? 1 : -1
+      const archived = url.searchParams.get('archived')
       const data = [...sessions.values()]
         .filter((listed) => !at || listed.directory === at)
+        .filter(
+          (listed) =>
+            archived === null || (listed.archived !== undefined) === (archived === 'true'),
+        )
         .toSorted((a, b) => order * (a.updated - b.updated))
         .slice(0, limit)
         .map(sessionInfo)
@@ -683,6 +699,22 @@ export async function startFakeOpencode(): Promise<FakeOpencode> {
       })
     } else if (session && sessionRoute?.[2] === undefined && request.method === 'GET') {
       json(response, 200, { data: sessionInfo(session) })
+    } else if (session && sessionRoute?.[2] === undefined && request.method === 'PATCH') {
+      const body = JSON.parse(await readBody(request)) as { title?: string; archived?: boolean }
+      response.writeHead(204)
+      response.end()
+      if (body.title !== undefined) {
+        session.title = body.title
+        emit('session.renamed', { sessionID: session.id, title: body.title }, session.directory)
+      }
+      if (body.archived !== undefined) {
+        session.archived = body.archived ? Date.now() : undefined
+        emit(
+          body.archived ? 'session.archived' : 'session.unarchived',
+          { sessionID: session.id },
+          session.directory,
+        )
+      }
     } else if (session && sessionRoute?.[2] === undefined && request.method === 'DELETE') {
       sessions.delete(session.id)
       json(response, 200, { data: true })

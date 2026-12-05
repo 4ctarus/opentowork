@@ -15,7 +15,13 @@ import { findDisplayTool } from '@/lib/display-tools'
 import { showAnalysisInput } from '@/lib/display-tools/analysis'
 import type { Connection, ModelRef, OpencodeClient } from '@/lib/opencode/client'
 import type { OpencodeEvent } from '@/lib/opencode/events'
-import { createSession, listSessions, loadChat, type SessionInfo } from '@/lib/opencode/sessions'
+import {
+  createSession,
+  listSessions,
+  loadChat,
+  type SessionInfo,
+  updateSession,
+} from '@/lib/opencode/sessions'
 import { useOpencodeEvents } from '@/lib/opencode/use-events'
 import { useActiveTab } from '@/lib/posting/tab'
 import { chatSessionItem } from '@/lib/storage'
@@ -32,7 +38,13 @@ const TURN_EVENT_TYPES = [
   'session.execution.interrupted',
 ]
 
-const SESSION_EVENT_TYPES = ['session.created', 'session.renamed', 'session.deleted']
+const SESSION_EVENT_TYPES = [
+  'session.created',
+  'session.renamed',
+  'session.archived',
+  'session.unarchived',
+  'session.deleted',
+]
 
 const EVENT_TYPES = [...new Set([...CHAT_EVENT_TYPES, ...TURN_EVENT_TYPES, ...SESSION_EVENT_TYPES])]
 
@@ -44,6 +56,15 @@ function sessionOf(event: OpencodeEvent): unknown {
 
 /** The `show_analysis` calls already saved to `analysis.json` since the panel opened, by folder and call. */
 const savedAnalyses = new Set<string>()
+
+/** A conversation archived from the history, and where it was. */
+export interface ArchivedConversation {
+  sessionID: string
+  /** It was the general chat. */
+  general: boolean
+  /** The address of its posting. */
+  url?: string
+}
 
 /** Forgets a session opencode no longer has, in the general chat or the application that used it. */
 export async function forgetSession(sessionID: string): Promise<void> {
@@ -205,6 +226,36 @@ export function useConversations({
     setView({ kind: 'general' })
   }
 
+  // The history follows from opencode's events: `session.renamed`, `session.archived` and `session.unarchived`.
+  async function renameConversation(entry: HistoryEntry, title: string) {
+    await updateSession(client, entry.sessionID, { title })
+  }
+
+  async function archiveConversation(entry: HistoryEntry): Promise<ArchivedConversation> {
+    const archived = {
+      sessionID: entry.sessionID,
+      general: entry.sessionID === generalSessionID,
+      url: entry.application?.url,
+    }
+    await updateSession(client, entry.sessionID, { archived: true })
+    await forgetSession(entry.sessionID)
+    return archived
+  }
+
+  /** Brings an archived conversation back where it was, unless a new one took its place meanwhile. */
+  async function restoreConversation({ sessionID, general, url }: ArchivedConversation) {
+    const [, current, records] = await Promise.all([
+      updateSession(client, sessionID, { archived: false }),
+      chatSessionItem.getValue(),
+      applicationsItem.getValue(),
+    ])
+    const record = url ? findApplication(records, { ...where, url }) : undefined
+    await Promise.all([
+      general && !current && chatSessionItem.setValue({ ...where, sessionID }),
+      record && !record.sessionID && saveApplication({ ...record, sessionID }),
+    ])
+  }
+
   return {
     where,
     chats,
@@ -224,5 +275,8 @@ export function useConversations({
     refetchHistory: () => void sessions.refetch(),
     openConversation,
     newChat,
+    renameConversation,
+    archiveConversation,
+    restoreConversation,
   }
 }

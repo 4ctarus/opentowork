@@ -7,13 +7,13 @@ import {
   useRef,
   useState,
 } from 'react'
-import type { StickToBottomContext } from 'use-stick-to-bottom'
 
 import { i18n } from '#i18n'
 import {
   Conversation,
   ConversationContent,
   ConversationEmptyState,
+  type ConversationHandle,
   ConversationScrollButton,
 } from '@/components/ai-elements/conversation'
 import { AnalysisCard } from '@/components/analysis-card'
@@ -25,6 +25,7 @@ import { HandoffCard, handoffStep } from '@/components/handoff-card'
 import { commandLabel, displayToolLabel } from '@/components/labels'
 import { ApprovalRequest } from '@/components/lime/ai/approval-request'
 import { ChatInput } from '@/components/lime/ai/chat-input'
+import { FollowUps } from '@/components/lime/ai/follow-ups'
 import { Message } from '@/components/lime/ai/message'
 import { ToolCall, type ToolCallStatus } from '@/components/lime/ai/tool-call'
 import { Icon, Idea, MagicWand } from '@/components/lime/icon'
@@ -42,13 +43,15 @@ import { actionLogEntry, actionsPath, appendActionLog } from '@/lib/browse/log'
 import type { ChatsAction } from '@/lib/chat/chats'
 import { commandOfChatMessage } from '@/lib/chat/commands'
 import type { ChatMessage, ChatPart, ChatState, PermissionRequest } from '@/lib/chat/state'
+import { isFollowUps, latestFollowUps } from '@/lib/conversations'
 import type { CvActions } from '@/lib/cv/use-cv-actions'
-import { findDisplayTool } from '@/lib/display-tools'
+import { findCardTool } from '@/lib/display-tools'
 import { showAnalysisInput } from '@/lib/display-tools/analysis'
 import { requestFileInput, showBaseCvInput } from '@/lib/display-tools/cv'
 import { showCvReviewInput } from '@/lib/display-tools/review'
 import type { Connection, OpencodeClient } from '@/lib/opencode/client'
 import { interruptSession, loadChat, replyPermission, sendPrompt } from '@/lib/opencode/sessions'
+import { useStickyPadding } from '@/lib/use-sticky-padding'
 
 /** What the conversation's steps do with it. */
 export interface ChatViewHandle {
@@ -77,7 +80,7 @@ function ToolPart({
       />
     )
   }
-  const display = findDisplayTool(part.name)
+  const display = findCardTool(part.name)
   if (part.state === 'completed') {
     if (display === 'show_analysis') {
       const analysis = showAnalysisInput.safeParse(part.input)
@@ -150,7 +153,9 @@ function ChatMessageView({
   answered: boolean
   cv: CvActions
 }) {
-  if (message.parts.length === 0) return null
+  // The follow-ups show under the latest answer.
+  const parts = message.parts.filter((part) => !isFollowUps(part))
+  if (parts.length === 0) return null
   if (message.role === 'user') {
     // A command's message is its whole template: the panel shows what the user asked.
     const command = commandOfChatMessage(message)
@@ -163,7 +168,7 @@ function ChatMessageView({
           </span>
         ) : (
           <span className="whitespace-pre-wrap">
-            {message.parts.map((part) => (part.type === 'text' ? part.text : '')).join('')}
+            {parts.map((part) => (part.type === 'text' ? part.text : '')).join('')}
           </span>
         )}
       </Message>
@@ -172,7 +177,7 @@ function ChatMessageView({
   return (
     <Message from="assistant" name={i18n.t('chat.assistant')}>
       <div className="flex flex-col gap-3">
-        {message.parts.map((part) => {
+        {parts.map((part) => {
           switch (part.type) {
             case 'text':
               return (
@@ -281,18 +286,16 @@ export function ChatView({
   ref?: Ref<ChatViewHandle>
 }) {
   const [text, setText] = useState('')
-  const scroller = useRef<StickToBottomContext>(null)
+  const conversation = useRef<ConversationHandle>(null)
+  const content = useRef<HTMLDivElement>(null)
+  const composer = useStickyPadding('bottom')
   useImperativeHandle(ref, () => ({
     scrollToStep(id) {
-      const scroll = scroller.current?.scrollRef.current
-      const target = scroller.current?.contentRef.current?.querySelector(
-        `[data-step="${CSS.escape(id)}"]`,
-      )
-      if (!scroll || !target) return
+      const target = content.current?.querySelector(`[data-step="${CSS.escape(id)}"]`)
+      if (!target) return
       // Leaves the latest message, which the conversation would otherwise scroll back to.
-      scroller.current?.stopScroll()
-      const top = target.getBoundingClientRect().top - scroll.getBoundingClientRect().top
-      scroll.scrollTo({ top: scroll.scrollTop + top - 16, behavior: 'smooth' })
+      conversation.current?.stopScroll()
+      target.scrollIntoView({ behavior: 'smooth', block: 'start' })
     },
   }))
 
@@ -363,74 +366,77 @@ export function ChatView({
   // A handoff of a chat that stopped waits on nothing.
   const handoffs = running ? waitingHandoffs(messages) : []
   const waiting = requests.length > 0 || handoffs.length > 0
+  const followUps = running || send.isPending ? [] : latestFollowUps(messages)
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col gap-3">
-      <Conversation className="min-h-0 flex-1" contextRef={scroller}>
-        <ConversationContent>
-          {messages.length === 0 ? (
-            <ConversationEmptyState
-              title={i18n.t('chat.emptyTitle')}
-              description={i18n.t('chat.emptyDescription')}
-            >
-              {emptyAction}
-            </ConversationEmptyState>
+    <Conversation ref={conversation}>
+      <ConversationContent ref={content}>
+        {messages.length === 0 ? (
+          <ConversationEmptyState
+            title={i18n.t('chat.emptyTitle')}
+            description={i18n.t('chat.emptyDescription')}
+          >
+            {emptyAction}
+          </ConversationEmptyState>
+        ) : (
+          messages.map((message, index) => (
+            <ChatMessageView
+              key={message.id}
+              message={message}
+              answered={index < lastUserMessage}
+              cv={cv}
+            />
+          ))
+        )}
+        {running && !streaming && !waiting && (
+          <p className="flex items-center gap-2 text-sm text-fg-2">
+            <Spinner />
+            {i18n.t('chat.working')}
+          </p>
+        )}
+        {chat?.outcome?.type === 'interrupted' && (
+          <p className="text-sm text-fg-2">{i18n.t('chat.stopped')}</p>
+        )}
+        {chat?.outcome?.type === 'failed' && (
+          <Notice tone="danger">
+            <p>{i18n.t('chat.failed', [chat.outcome.message])}</p>
+          </Notice>
+        )}
+        {requests.map((request) => {
+          const browse = browseRequest(request, messages)
+          const pending =
+            reply.isPending && reply.variables.request.id === request.id
+              ? reply.variables.decision === 'once'
+                ? 'approve'
+                : 'decline'
+              : undefined
+          const onReply = (decision: 'once' | 'reject') =>
+            reply.mutate({ request, decision, browse })
+          return browse ? (
+            <BrowseActionCard
+              key={request.id}
+              request={browse}
+              pending={pending}
+              onReply={onReply}
+            />
           ) : (
-            messages.map((message, index) => (
-              <ChatMessageView
-                key={message.id}
-                message={message}
-                answered={index < lastUserMessage}
-                cv={cv}
-              />
-            ))
-          )}
-          {running && !streaming && !waiting && (
-            <p className="flex items-center gap-2 text-sm text-fg-2">
-              <Spinner />
-              {i18n.t('chat.working')}
-            </p>
-          )}
-          {chat?.outcome?.type === 'interrupted' && (
-            <p className="text-sm text-fg-2">{i18n.t('chat.stopped')}</p>
-          )}
-          {chat?.outcome?.type === 'failed' && (
-            <Notice tone="danger">
-              <p>{i18n.t('chat.failed', [chat.outcome.message])}</p>
-            </Notice>
-          )}
-          {requests.map((request) => {
-            const browse = browseRequest(request, messages)
-            const pending =
-              reply.isPending && reply.variables.request.id === request.id
-                ? reply.variables.decision === 'once'
-                  ? 'approve'
-                  : 'decline'
-                : undefined
-            const onReply = (decision: 'once' | 'reject') =>
-              reply.mutate({ request, decision, browse })
-            return browse ? (
-              <BrowseActionCard
-                key={request.id}
-                request={browse}
-                pending={pending}
-                onReply={onReply}
-              />
-            ) : (
-              <PermissionCard
-                key={request.id}
-                request={request}
-                pending={pending}
-                onReply={onReply}
-              />
-            )
-          })}
-          {handoffs.map((handoff) => (
-            <HandoffCard key={handoff.id} handoff={handoff} />
-          ))}
-        </ConversationContent>
-        <ConversationScrollButton />
-      </Conversation>
+            <PermissionCard
+              key={request.id}
+              request={request}
+              pending={pending}
+              onReply={onReply}
+            />
+          )
+        })}
+        {handoffs.map((handoff) => (
+          <HandoffCard key={handoff.id} handoff={handoff} />
+        ))}
+        <FollowUps
+          suggestions={followUps}
+          onSelect={(suggestion) => send.mutate(suggestion)}
+          labels={{ group: i18n.t('chat.followUps') }}
+        />
+      </ConversationContent>
 
       {error && (
         <ConnectionError
@@ -445,7 +451,8 @@ export function ChatView({
         />
       )}
 
-      <div className="flex flex-col gap-1">
+      <div ref={composer} className="sticky bottom-0 z-10 flex flex-col gap-1 bg-page pt-2 pb-4">
+        <ConversationScrollButton className="absolute bottom-full left-1/2 mb-2 -translate-x-1/2" />
         <ChatInput
           value={text}
           onValueChange={setText}
@@ -467,6 +474,6 @@ export function ChatView({
         />
         {chat?.usage && <Usage usage={chat.usage} />}
       </div>
-    </div>
+    </Conversation>
   )
 }

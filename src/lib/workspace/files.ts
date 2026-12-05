@@ -70,7 +70,8 @@ export async function listWorkspaceFolder(
   )
   if (result.response.status === 404) return null
   if (!result.data) throw new OpencodeError('unexpected-response', { cause: result.error })
-  return result.data.data
+  // opencode on Windows lists paths with `\`.
+  return result.data.data.map((entry) => ({ ...entry, path: entry.path.replaceAll('\\', '/') }))
 }
 
 export function joinPath(directory: string, relative: string): string {

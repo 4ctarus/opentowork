@@ -22,7 +22,13 @@ export async function listSessions(
   const { data } = await call(() =>
     client.GET('/api/session', {
       params: {
-        query: { directory, parentID: 'null', order: 'desc', limit: String(SESSION_LIMIT) },
+        query: {
+          directory,
+          parentID: 'null',
+          archived: 'false',
+          order: 'desc',
+          limit: String(SESSION_LIMIT),
+        },
       },
     }),
   )
@@ -70,6 +76,17 @@ export async function sendPrompt(
       params: { path: { sessionID } },
       body: { text },
     }),
+  )
+}
+
+/** Renames a session, or archives it or brings it back: opencode keeps an archived session out of the list. */
+export function updateSession(
+  client: OpencodeClient,
+  sessionID: string,
+  body: { title?: string; archived?: boolean },
+): Promise<void> {
+  return send(() =>
+    client.PATCH('/api/session/{sessionID}', { params: { path: { sessionID } }, body }),
   )
 }
 

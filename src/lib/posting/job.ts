@@ -81,7 +81,8 @@ export function applicationFolderName(date: Date, title: string, company?: strin
   return words ? `${day}-${words}` : `${day}-posting`
 }
 
-function slug(text: string): string {
+/** Free text as lowercase ASCII letters and digits, words joined by `-`. */
+export function slug(text: string): string {
   return text
     .normalize('NFKD')
     .replace(/[̀-ͯ]/g, '')

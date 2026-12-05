@@ -2,23 +2,31 @@ extName: opentowork
 extDescription: Analysez des offres d'emploi, adaptez votre CV et postulez, avec votre opencode local.
 common:
   close: Fermer
+  cancel: Annuler
 toolbar:
   label: Conversation
 history:
   title: Historique
   none: Aucune conversation pour l'instant.
+  actions: Actions pour « $1 »
+  rename: Renommer
+  renameTitle: Renommer la conversation
+  name: Nom
+  save: Enregistrer
+  archive: Archiver
+  archived: Conversation archivée
+  undo: Annuler
 documents:
   title: Documents
   none: Aucun document pour l'instant.
   download: Télécharger
-  posting: Offre
-  postingDetails: Détails de l'offre
-  analysis: Analyse de l'offre
-  actions: Actions dans le navigateur
-  baseCv: CV de base
-  importedCv: Fichier du CV importé
-  criteria: Critères de recherche
-  previousCv: CV de base remplacé le $1
+  fileNames:
+    posting: offre
+    analysis: analyse
+    actions: actions-navigateur
+    baseCv: cv-base
+    importedCv: cv-importe
+    criteria: criteres-recherche
   missing: Ce fichier n'est plus dans l'espace de travail.
 steps:
   title: Étapes
@@ -85,6 +93,7 @@ chat:
   assistant: Agent
   failed: "L'agent s'est arrêté sur une erreur : $1"
   scrollToBottom: Aller au dernier message
+  followUps: Suites suggérées
   usage: $1 jetons
   usageWithCost: $1 jetons · $2
   general: Discussion générale

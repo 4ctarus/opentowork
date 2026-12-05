@@ -1,10 +1,12 @@
 import type { QueryKey } from '@tanstack/react-query'
 
-import type { ApplicationRecord } from './applications'
+import { type ApplicationRecord, chatTitle } from './applications'
 import { commandOfChatMessage } from './chat/commands'
-import type { ChatState } from './chat/state'
-import { type DisplayToolName, findDisplayTool } from './display-tools'
+import type { ChatMessage, ChatPart, ChatState } from './chat/state'
+import { type CardToolName, findCardTool, findDisplayTool } from './display-tools'
+import { followUpsInput } from './display-tools/follow-ups'
 import { DEFAULT_SESSION_TITLE, type SessionInfo } from './opencode/sessions'
+import { slug } from './posting/job'
 import type { WorkspaceEntry } from './workspace/files'
 import {
   ACTIONS_FILE,
@@ -26,7 +28,7 @@ import {
 export interface HistoryEntry {
   sessionID: string
   application?: ApplicationRecord
-  /** The session's title, unless it is the panel's default. */
+  /** The session's title, unless the panel gave it. */
   title?: string
   /** When the conversation last changed, in milliseconds. */
   updated: number
@@ -39,12 +41,16 @@ export function historyEntries(
 ): HistoryEntry[] {
   return sessions
     .filter((session) => session.agent === AGENT_ID)
-    .map((session) => ({
-      sessionID: session.id,
-      application: applications.find((record) => record.sessionID === session.id),
-      title: session.title && session.title !== DEFAULT_SESSION_TITLE ? session.title : undefined,
-      updated: session.time.updated,
-    }))
+    .map((session) => {
+      const application = applications.find((record) => record.sessionID === session.id)
+      const given = [DEFAULT_SESSION_TITLE, application && chatTitle(application)]
+      return {
+        sessionID: session.id,
+        application,
+        title: session.title && !given.includes(session.title) ? session.title : undefined,
+        updated: session.time.updated,
+      }
+    })
 }
 
 export type DocumentKind =
@@ -62,7 +68,7 @@ export type DocumentKind =
 export type ConversationDocument = {
   /** Relative to the workspace, with `/`. */
   path: string
-  /** The file's name, which its download keeps. */
+  /** The file's name in the folder. */
   name: string
 } & (
   | { kind: Exclude<DocumentKind, 'previous-cv'> }
@@ -120,6 +126,65 @@ function fileName(path: string): string {
   return path.slice(path.lastIndexOf('/') + 1)
 }
 
+/** The words of the readable file names, in the interface's language. */
+export interface FileNameWords {
+  posting: string
+  analysis: string
+  actions: string
+  baseCv: string
+  importedCv: string
+  criteria: string
+}
+
+/** A date in a file name: `05_12_26`. */
+function fileDate(date: Date): string {
+  const two = (value: number) => String(value).padStart(2, '0')
+  return `${two(date.getDate())}_${two(date.getMonth() + 1)}_${two(date.getFullYear() % 100)}`
+}
+
+/** A file name's stem and extension: `["cv", ".pdf"]`. A leading dot starts no extension. */
+export function splitExtension(name: string): [stem: string, extension: string] {
+  const dot = name.lastIndexOf('.')
+  return dot > 0 ? [name.slice(0, dot), name.slice(dot)] : [name, '']
+}
+
+const FILE_NAME_WORDS = {
+  posting: 'posting',
+  'posting-details': 'posting',
+  analysis: 'analysis',
+  actions: 'actions',
+  'base-cv': 'baseCv',
+  'imported-cv': 'importedCv',
+  criteria: 'criteria',
+  'previous-cv': 'baseCv',
+} satisfies Record<Exclude<DocumentKind, 'file'>, keyof FileNameWords>
+
+/**
+ * The name a document is shown and downloaded under: what it is and, for a posting's, the company and the day it was
+ * saved: `posting_acme_05_12_26.md`. The files keep their names on disk; those the agent wrote keep theirs here too.
+ */
+export function documentFileName(
+  document: ConversationDocument,
+  application: Pick<ApplicationRecord, 'company' | 'title' | 'createdAt'> | undefined,
+  words: FileNameWords,
+): string {
+  if (document.kind === 'file') return document.name
+  // A profile's documents have no posting: they are the general chat's.
+  const details =
+    document.kind === 'previous-cv'
+      ? [fileDate(document.replacedAt)]
+      : application
+        ? [
+            slug(application.company || application.title)
+              .slice(0, 40)
+              .replace(/-+$/, ''),
+            fileDate(new Date(application.createdAt)),
+          ]
+        : []
+  const [, extension] = splitExtension(document.name)
+  return [words[FILE_NAME_WORDS[document.kind]], ...details].filter(Boolean).join('_') + extension
+}
+
 /** The files the panel writes into a posting's folder. */
 const FILE_KINDS: Partial<Record<string, 'posting' | 'posting-details' | 'analysis' | 'actions'>> =
   {
@@ -169,17 +234,34 @@ function byKindThenName(a: ConversationDocument, b: ConversationDocument): numbe
  */
 export type Step =
   | { kind: 'command'; id: string; name: CommandName }
-  | { kind: 'card'; id: string; name: DisplayToolName }
+  | { kind: 'card'; id: string; name: CardToolName }
 
 export function conversationSteps(chat: ChatState | undefined): Step[] {
   return (chat?.messages ?? []).flatMap((message): Step[] => {
     const command = commandOfChatMessage(message)
     if (command) return [{ kind: 'command', id: message.id, name: command.name }]
     return message.parts.flatMap((part): Step[] => {
-      const name = part.type === 'tool' ? findDisplayTool(part.name) : undefined
-      return part.type === 'tool' && part.state === 'completed' && name
-        ? [{ kind: 'card', id: part.id, name }]
-        : []
+      const name =
+        part.type === 'tool' && part.state === 'completed' ? findCardTool(part.name) : undefined
+      return name ? [{ kind: 'card', id: part.id, name }] : []
     })
   })
+}
+
+/** A `suggest_follow_ups` call, which shows under the latest answer rather than in its message. */
+export function isFollowUps(part: ChatPart): boolean {
+  return part.type === 'tool' && findDisplayTool(part.name) === 'suggest_follow_ups'
+}
+
+/** What the latest answer suggests asking next: its last `suggest_follow_ups` call; none once the user wrote again. */
+export function latestFollowUps(messages: readonly ChatMessage[]): string[] {
+  if (messages.at(-1)?.role !== 'assistant') return []
+  const answer = messages.slice(messages.findLastIndex((message) => message.role === 'user') + 1)
+  const call = answer
+    .flatMap((message) => message.parts)
+    .findLast((part) => part.type === 'tool' && part.state === 'completed' && isFollowUps(part))
+  const input = followUpsInput.safeParse(call?.type === 'tool' ? call.input : undefined)
+  return input.success
+    ? input.data.suggestions.map((suggestion) => suggestion.trim()).filter(Boolean)
+    : []
 }

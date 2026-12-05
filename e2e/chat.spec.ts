@@ -4,7 +4,7 @@ import path from 'node:path'
 
 import type { Page } from '@playwright/test'
 
-import { type FakeOpencode, REVIEW, startFakeOpencode } from './fake-opencode'
+import { FOLLOW_UPS, type FakeOpencode, REVIEW, startFakeOpencode } from './fake-opencode'
 import { expect, test } from './fixtures'
 import { startJobBoard } from './job-board'
 import { pdfWithLines } from './pdf'
@@ -33,6 +33,11 @@ companies. Set up CI test pipelines on GitHub Actions. English (fluent), French 
 The posting: Senior QA Automation Engineer at Acme, remote within the EU. Required: 5+ years of test automation,
 Playwright, TypeScript, CI/CD. Nice to have: k6 load testing, AWS. Fluent English. Permanent contract.`
 
+/** A readable document name in the panel, for Acme's posting: `posting_acme_05_12_26.md`. */
+function named(word: string, extension: string): RegExp {
+  return new RegExp(`^${word}_acme_\\d{2}_\\d{2}_\\d{2}\\.${extension}`)
+}
+
 test.describe('chat with a stand-in opencode', () => {
   let opencode: FakeOpencode
 
@@ -60,11 +65,11 @@ test.describe('chat with a stand-in opencode', () => {
     expect(plugin).toContain('show_analysis')
 
     // The composer shows focus on its border: the field inside draws no ring of its own.
-    await page.getByLabel('Message').click()
-    await expect(page.getByLabel('Message')).toHaveCSS('outline-style', 'none')
-    await page.getByLabel('Message').fill('Evaluate this posting')
-    await page.getByLabel('Message').press('Enter')
-    await expect(page.getByLabel('Message')).toHaveValue('')
+    await page.getByLabel('Message', { exact: true }).click()
+    await expect(page.getByLabel('Message', { exact: true })).toHaveCSS('outline-style', 'none')
+    await page.getByLabel('Message', { exact: true }).fill('Evaluate this posting')
+    await page.getByLabel('Message', { exact: true }).press('Enter')
+    await expect(page.getByLabel('Message', { exact: true })).toHaveValue('')
     await expect(page.getByText('Evaluate this posting')).toBeVisible()
     await expect(page.getByText('Here is my evaluation.')).toBeVisible()
 
@@ -78,13 +83,12 @@ test.describe('chat with a stand-in opencode', () => {
     await expect(page.getByText('Evaluate this posting')).toBeVisible()
     await expect(card.getByTestId('match-score')).toHaveText('67%')
 
-    await page.getByRole('button', { name: 'History' }).click()
-    await page.getByRole('button', { name: 'New chat' }).click()
+    await page.getByRole('toolbar').getByRole('button', { name: 'New chat' }).click()
     await expect(page.getByText('Ask anything about your job search')).toBeVisible()
   })
 
   test('stops the agent', async ({ page }) => {
-    await page.getByLabel('Message').fill('Write slowly')
+    await page.getByLabel('Message', { exact: true }).fill('Write slowly')
     await page.getByRole('button', { name: 'Send' }).click()
     await expect(page.getByText('and and and')).toBeVisible()
     await page.getByRole('button', { name: 'Stop' }).click()
@@ -93,7 +97,7 @@ test.describe('chat with a stand-in opencode', () => {
   })
 
   test('asks the user before an action the agent may not take alone', async ({ page }) => {
-    await page.getByLabel('Message').fill('This needs a permission')
+    await page.getByLabel('Message', { exact: true }).fill('This needs a permission')
     await page.getByRole('button', { name: 'Send' }).click()
     const card = page.getByRole('group', { name: 'Use “webfetch”' })
     await expect(card.getByText('https://jobs.example/1')).toBeVisible()
@@ -114,7 +118,7 @@ test.describe('chat with a stand-in opencode', () => {
   }
 
   test('shows the element a browser action acts on, and logs who allowed it', async ({ page }) => {
-    await page.getByLabel('Message').fill('Fill in the form with browse')
+    await page.getByLabel('Message', { exact: true }).fill('Fill in the form with browse')
     await page.getByRole('button', { name: 'Send' }).click()
     const card = page.getByRole('group', { name: 'Click “Next”' })
     await expect(card.getByText('On jobs.example')).toBeVisible()
@@ -137,7 +141,9 @@ test.describe('chat with a stand-in opencode', () => {
   })
 
   test('warns before a click on a button that seems to send the form', async ({ page }) => {
-    await page.getByLabel('Message').fill('Fill in the form with browse and submit it')
+    await page
+      .getByLabel('Message', { exact: true })
+      .fill('Fill in the form with browse and submit it')
     await page.getByRole('button', { name: 'Send' }).click()
     const card = page.getByRole('group', { name: 'Click “Submit application”' })
     await expect(card.getByText('This button seems to send the form')).toBeVisible()
@@ -156,7 +162,7 @@ test.describe('chat with a stand-in opencode', () => {
   })
 
   test('shows a pending browser action again when the panel reopens', async ({ page }) => {
-    await page.getByLabel('Message').fill('Fill in the form with browse')
+    await page.getByLabel('Message', { exact: true }).fill('Fill in the form with browse')
     await page.getByRole('button', { name: 'Send' }).click()
     const card = page.getByRole('group', { name: 'Click “Next”' })
     await expect(card).toBeVisible()
@@ -171,7 +177,9 @@ test.describe('chat with a stand-in opencode', () => {
     // browse opens its tabs in the background.
     const tabId = await page.evaluate(async () => (await chrome.tabs.create({ active: false })).id)
     expect(tabId).toBeDefined()
-    await page.getByLabel('Message').fill(`Fill in the form, then hand off tab ${tabId}`)
+    await page
+      .getByLabel('Message', { exact: true })
+      .fill(`Fill in the form, then hand off tab ${tabId}`)
     await page.getByRole('button', { name: 'Send' }).click()
     const card = page.getByRole('group', { name: 'Your turn in the tab' })
     await expect(
@@ -190,6 +198,75 @@ test.describe('chat with a stand-in opencode', () => {
     opencode.finishHandoff()
     await expect(card).toHaveCount(0)
     await expect(page.getByText('You continued in the tab')).toBeVisible()
+  })
+
+  test('renames and archives a conversation, and brings it back', async ({ page }) => {
+    await page.getByLabel('Message', { exact: true }).fill('What should I ask about the salary?')
+    await page.getByLabel('Message', { exact: true }).press('Enter')
+    await expect(page.getByText('Here is my evaluation.')).toBeVisible()
+
+    await page.getByRole('button', { name: 'History' }).click()
+    const history = page.getByRole('dialog', { name: 'History' })
+    await history.getByRole('button', { name: 'Actions for “General chat”' }).click()
+    await page.getByRole('menuitem', { name: 'Rename' }).click()
+    const rename = page.getByRole('dialog', { name: 'Rename the conversation' })
+    await expect(rename.getByLabel('Name')).toHaveValue('General chat')
+    await rename.getByLabel('Name').fill('Salary questions')
+    await rename.getByLabel('Name').press('Enter')
+    await expect(rename).toHaveCount(0)
+    await expect(history.getByRole('button', { name: /^Salary questions/ })).toBeVisible()
+    await page.keyboard.press('Escape')
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Salary questions')
+
+    await page.getByRole('button', { name: 'History' }).click()
+    await history.getByRole('button', { name: 'Actions for “Salary questions”' }).click()
+    await page.getByRole('menuitem', { name: 'Archive' }).click()
+    await expect(history.getByText('No conversations yet.')).toBeVisible()
+    await expect(page.getByText('Conversation archived')).toBeVisible()
+    await page.getByRole('button', { name: 'Undo' }).click()
+    await expect(history.getByRole('button', { name: /^Salary questions/ })).toBeVisible()
+    await page.keyboard.press('Escape')
+    await expect(page.getByText('What should I ask about the salary?')).toBeVisible()
+    expect(opencode.requests.filter((request) => request.method === 'PATCH')).toHaveLength(3)
+  })
+
+  test('suggests next requests under the answer, each sent with one press', async ({ page }) => {
+    await page
+      .getByLabel('Message', { exact: true })
+      .fill('Evaluate this, then suggest what to do next')
+    await page.getByLabel('Message', { exact: true }).press('Enter')
+    const followUps = page.getByRole('group', { name: 'Suggested follow-ups' })
+    await expect(followUps.getByRole('button')).toHaveText(FOLLOW_UPS)
+    await followUps.getByRole('button', { name: 'Write the cover letter' }).click()
+    await expect(followUps).toHaveCount(0)
+    await expect(page.getByRole('log').getByText('Write the cover letter')).toBeVisible()
+    await expect(page.getByText('Here is my evaluation.')).toHaveCount(2)
+    await expect(followUps).toHaveCount(0)
+  })
+
+  test('scrolls the page, keeping the header, the tab and the message field in view', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 400, height: 500 })
+    const scroll = () =>
+      page.evaluate(() => {
+        const { scrollTop, scrollHeight, clientHeight } = document.documentElement
+        return {
+          scrolled: scrollHeight > clientHeight,
+          atBottom: scrollTop + clientHeight >= scrollHeight - 2,
+        }
+      })
+    await page.getByLabel('Message', { exact: true }).fill('Evaluate this posting')
+    await page.getByLabel('Message', { exact: true }).press('Enter')
+    await expect(page.getByRole('region', { name: /^Analysis: / })).toBeVisible()
+    await expect.poll(scroll).toEqual({ scrolled: true, atBottom: true })
+    await expect(page.getByRole('heading', { level: 1 })).toBeInViewport()
+    await expect(page.getByRole('region', { name: 'This tab' })).toBeInViewport()
+
+    await page.evaluate(() => window.scrollTo(0, 0))
+    await expect(page.getByLabel('Message', { exact: true })).toBeInViewport()
+    await page.getByRole('button', { name: 'Scroll to the latest message' }).click()
+    await expect.poll(scroll).toEqual({ scrolled: true, atBottom: true })
   })
 })
 
@@ -254,8 +331,9 @@ test.describe('analyzing the posting in the active tab, with a stand-in opencode
         score: { percent: 67, unknown: 0, dealBreakers: ['German'] },
       })
 
-      // The general chat is another conversation.
-      await page.getByRole('button', { name: 'General chat', exact: true }).click()
+      // The header has no way back but the history.
+      await expect(page.getByRole('button', { name: 'General chat' })).toHaveCount(0)
+      await page.getByRole('button', { name: 'New chat' }).click()
       await expect(page.getByText('Ask anything about your job search')).toBeVisible()
       await expect(card).toHaveCount(0)
 
@@ -305,11 +383,11 @@ test.describe('analyzing the posting in the active tab, with a stand-in opencode
       await page.getByRole('button', { name: 'Documents' }).click()
       const sheet = page.getByRole('dialog', { name: 'Documents' })
       const documents = sheet.getByRole('region', { name: 'Documents' })
-      await expect(documents.getByRole('button', { name: /^Job analysis/ })).toBeVisible()
+      await expect(documents.getByRole('button', { name: named('analysis', 'json') })).toBeVisible()
       const download = page.waitForEvent('download')
-      await expect(documents.getByRole('button', { name: /^Posting details/ })).toBeVisible()
-      await documents.getByRole('button', { name: /^Posting job\.md/ }).click()
-      expect((await download).suggestedFilename()).toBe('job.md')
+      await expect(documents.getByRole('button', { name: named('posting', 'json') })).toBeVisible()
+      await documents.getByRole('button', { name: named('posting', 'md') }).click()
+      expect((await download).suggestedFilename()).toMatch(named('posting', 'md'))
       expect(readFileSync(await (await download).path(), 'utf8')).toBe(
         opencode.files.get(jobPath.replace('job.json', 'job.md')),
       )
@@ -322,10 +400,9 @@ test.describe('analyzing the posting in the active tab, with a stand-in opencode
       await expect(page.getByText('Evaluate this posting')).toBeInViewport()
 
       // The history lists every conversation of the workspace, and switches between them.
-      await page.getByRole('button', { name: 'History' }).click()
       await page.getByRole('button', { name: 'New chat' }).click()
-      await page.getByLabel('Message').fill('What should I ask about the salary?')
-      await page.getByLabel('Message').press('Enter')
+      await page.getByLabel('Message', { exact: true }).fill('What should I ask about the salary?')
+      await page.getByLabel('Message', { exact: true }).press('Enter')
       await expect(page.getByText('Here is my evaluation.')).toBeVisible()
       await page.getByRole('button', { name: 'History' }).click()
       const history = page.getByRole('dialog', { name: 'History' })
@@ -336,7 +413,8 @@ test.describe('analyzing the posting in the active tab, with a stand-in opencode
       await expect(page.getByText('What should I ask about the salary?')).toHaveCount(0)
 
       // Back in the general chat, its conversation is still there.
-      await page.getByRole('button', { name: 'General chat', exact: true }).click()
+      await page.getByRole('button', { name: 'History' }).click()
+      await history.getByRole('button', { name: /^General chat/ }).click()
       await expect(page.getByText('What should I ask about the salary?')).toBeVisible()
     } finally {
       await board.close()
@@ -363,10 +441,19 @@ test.describe('analyzing the posting in the active tab, with a stand-in opencode
       ).toBeVisible()
       const aside = page.getByRole('complementary', { name: 'Documents' })
       await expect(aside.getByRole('button', { name: 'Evaluate this posting' })).toBeVisible()
-      await expect(aside.getByRole('button', { name: /^Posting job\.md/ })).toBeVisible()
-      // The toolbar keeps Settings only.
+      await expect(aside.getByRole('button', { name: named('posting', 'md') })).toBeVisible()
+      // The history has the New chat button.
       await expect(page.getByRole('toolbar').getByRole('button')).toHaveCount(1)
       await expect(page.getByRole('toolbar').getByRole('button')).toHaveAccessibleName('Settings')
+
+      await page.setViewportSize({ width: 1280, height: 400 })
+      await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight))
+      await expect
+        .poll(() => page.evaluate(() => document.documentElement.scrollTop))
+        .toBeGreaterThan(0)
+      await expect(history.getByRole('heading', { name: 'History' })).toBeInViewport()
+      await expect(page.getByRole('heading', { level: 1 })).toBeInViewport()
+      await expect(aside.getByRole('button', { name: 'Evaluate this posting' })).toBeInViewport()
     } finally {
       await board.close()
     }
@@ -487,9 +574,9 @@ test.describe('the base CV, with a stand-in opencode', () => {
       name: 'Documents',
     })
     await expect(documents.getByRole('listitem')).toHaveText([
-      /^Base CVbase-cv\.md/,
-      /^Imported CV filebase-cv\.source\.md/,
-      /^Base CV replaced on .+base-cv\.\d{4}-.+\.md/,
+      /^base-cv\.md/,
+      /^imported-cv\.md/,
+      /^base-cv_\d{2}_\d{2}_\d{2}\.md/,
     ])
   })
 
@@ -541,8 +628,8 @@ test.describe('the base CV, with a stand-in opencode', () => {
     await page.getByRole('button', { name: 'Documents' }).click()
     const documents = page.getByRole('dialog', { name: 'Documents' })
     const download = page.waitForEvent('download')
-    await documents.getByRole('button', { name: /^Imported CV file/ }).click()
-    expect((await download).suggestedFilename()).toBe('base-cv.source.pdf')
+    await documents.getByRole('button', { name: /^imported-cv\.pdf/ }).click()
+    expect((await download).suggestedFilename()).toBe('imported-cv.pdf')
     expect(readFileSync(await (await download).path()).equals(pdf)).toBe(true)
   })
 
@@ -622,7 +709,7 @@ test.describe('chat with the real opencode', () => {
       await openWorkspace(page, panelUrl, workspace)
       expect(readFileSync(path.join(workspace, 'opencode.jsonc'), 'utf8')).toContain('"opentowork"')
 
-      await page.getByLabel('Message').fill(ANALYSIS_REQUEST)
+      await page.getByLabel('Message', { exact: true }).fill(ANALYSIS_REQUEST)
       await page.getByRole('button', { name: 'Send' }).click()
       await expect(page.getByText('Jane Doe, QA engineer')).toBeVisible()
 

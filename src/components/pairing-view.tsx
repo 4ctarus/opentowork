@@ -42,7 +42,7 @@ export function PairingView() {
   const pairing = useMutation({ mutationFn: pair })
 
   return (
-    <main className="mx-auto flex w-full max-w-md flex-col gap-6 overflow-y-auto px-4 pt-6 pb-8">
+    <main className="mx-auto flex w-full max-w-md flex-col gap-6 px-4 pt-6 pb-8">
       <header className="flex flex-col gap-2">
         <h1 className="title-overlay">{i18n.t('pairing.title')}</h1>
         <p className="text-sm text-fg-2">{i18n.t('pairing.intro')}</p>

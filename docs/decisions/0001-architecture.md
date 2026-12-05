@@ -75,7 +75,7 @@ drives the browser.
   - Interface: React 19, Tailwind 4, the [Lime](https://design.how/systems/lime) design system on Base UI (MIT,
     components and tokens copied into the repository, its chat components included), Carbon icons, Hanken Grotesk
     bundled with the extension, Streamdown for Markdown as it streams. Lime replaced shadcn/ui and
-    [AI Elements](https://elements.ai-sdk.dev), whose conversation scroller remains.
+    [AI Elements](https://elements.ai-sdk.dev), whose conversation component remains, changed to scroll the page.
   - Data: TanStack Query for requests to opencode, Zod for every schema.
   - The opencode client is typed from opencode's `/openapi.json`, kept in `opencode/` (openapi-typescript and
     openapi-fetch). The event stream is read with `eventsource-parser` over `fetch`, because `EventSource` cannot send
@@ -111,6 +111,10 @@ drives the browser.
   - One event stream serves every session. The panel holds the chats of the sessions it showed or started, so an
     analysis running in the background is up to date when its tab comes back. When the stream reopens, it forgets them
     and reads each one again from its history when shown.
+  - The history lists the folder's sessions that are not archived (`GET /api/session?archived=false`). The user can
+    rename a conversation (`PATCH /api/session/{id}` with `title`) or archive it (`archived: true`), with Undo in a
+    toast. opencode keeps an archived session; the panel unlinks it from the general chat or its posting, and links it
+    again on Undo.
 - The event stream lives in the panel's page, not in the service worker, which Manifest V3 stops when idle. It is read
   with `fetch` and only the event types the chat uses (`GET /api/event?types=…`). When it reopens, the panel reads the
   session's history and pending permission requests again (`GET /api/session/{id}/message` and `…/permission`), so it
@@ -178,6 +182,9 @@ launch.
   which rebuilds every location and cancels the permission requests pending in other sessions. That is why the panel
   does not reload on every write.
 - Before each accepted change, the base CV is copied to `history/`. git is not required.
+- The panel shows and downloads the files under readable names, in the interface's language: what they are, then the
+  company and the day of the posting (`posting_acme_05_12_26.md`). The files keep their names in the folder. The
+  agent's rules ask it to name the files it writes the same way (`cv_divio_05_12_26.pdf`).
 
 ### The `opentowork` agent
 
@@ -328,15 +335,16 @@ schemas (Zod) fix the shape of the data. They are an opencode plugin that the pa
   the same input is in the tool's part of the message.
 - The tools work even while the panel is closed; their cards appear when it opens.
 
-| Tool                 | What it carries                                                                                                                                                                  | What the panel does                                                               |
-| -------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------- |
-| `show_analysis`      | For each criterion: category, status (met, partial, missing, unknown), evidence from the CV, quote from the posting. Plus strengths, gaps, questions to ask and a recommendation | Computes the score, shows the card, writes `analysis.json`                        |
-| `show_cv`            | The path of `cv.md` and the list of changes: section, before, after, reason from the posting                                                                                     | Shows the CV and its differences from the base CV                                 |
-| `show_letter`        | The path of `letter.md` and its language                                                                                                                                         | Shows the letter, copies it, exports it                                           |
-| `show_cv_review`     | An assessment of the base CV, the proposed changes (category, section, the exact text replaced, the new text, the reason) and questions for the facts the CV lacks               | Has the user accept or reject each one, applies the accepted ones to `base-cv.md` |
-| `request_file`       | The file requested and why (the base CV, for example)                                                                                                                            | Shows a drop zone, extracts the text, saves the file, returns the text            |
-| `show_base_cv`       | The base CV in Markdown, as the agent structured it from the imported file, and notes on what it could not read                                                                  | Shows it; when the user approves it, writes `base-cv.md`                          |
-| `update_application` | The status and date of an application                                                                                                                                            | Updates `tracking.json`                                                           |
+| Tool                 | What it carries                                                                                                                                                                  | What the panel does                                                                       |
+| -------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------- |
+| `show_analysis`      | For each criterion: category, status (met, partial, missing, unknown), evidence from the CV, quote from the posting. Plus strengths, gaps, questions to ask and a recommendation | Computes the score, shows the card, writes `analysis.json`                                |
+| `show_cv`            | The path of `cv.md` and the list of changes: section, before, after, reason from the posting                                                                                     | Shows the CV and its differences from the base CV                                         |
+| `show_letter`        | The path of `letter.md` and its language                                                                                                                                         | Shows the letter, copies it, exports it                                                   |
+| `show_cv_review`     | An assessment of the base CV, the proposed changes (category, section, the exact text replaced, the new text, the reason) and questions for the facts the CV lacks               | Has the user accept or reject each one, applies the accepted ones to `base-cv.md`         |
+| `request_file`       | The file requested and why (the base CV, for example)                                                                                                                            | Shows a drop zone, extracts the text, saves the file, returns the text                    |
+| `show_base_cv`       | The base CV in Markdown, as the agent structured it from the imported file, and notes on what it could not read                                                                  | Shows it; when the user approves it, writes `base-cv.md`                                  |
+| `suggest_follow_ups` | Up to three next requests drawn from the answer: tailor the CV to the posting, write the letter, apply…                                                                          | Shows them under the answer; one press sends one as written. They go once the user writes |
+| `update_application` | The status and date of an application                                                                                                                                            | Updates `tracking.json`                                                                   |
 
 `show_analysis` exists since the first prototype. In an application's conversation, the panel writes its validated
 input to the folder's `analysis.json`, with the score it computed (percentage, number of unknown criteria, names of

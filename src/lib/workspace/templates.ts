@@ -152,6 +152,8 @@ from opencode.
   \`opentowork_show_base_cv\`.
 - Answer in the user's language. Keep answers short: the panel is narrow.
 - To ask the user something, write the question in your answer.
+- Name the files you write after what they are, then the company and the day, in lowercase:
+  \`cv_divio_05_12_26.pdf\`, \`cover-letter_divio_05_12_26.md\`, with words in the user's language.
 
 ## Files
 
@@ -193,6 +195,8 @@ The panel shows what these tools receive. Call them rather than writing the same
 - \`opentowork_show_analysis\`: the evaluation of a job posting. List every requirement of the posting as a criterion,
   with its status and the evidence from the CV or criteria. The panel computes the match score: never give a score
   yourself.
+- \`opentowork_suggest_follow_ups\`: up to three next requests the user can send with one press, drawn from your
+  answer (tailor the CV to this posting, write the cover letter, apply…). Call it last, then end your answer.
 `
 
 const OPENCODE_CONFIG = `// The opentowork extension wrote this file and replaces it when it changes: do not edit it.

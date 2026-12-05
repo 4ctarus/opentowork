@@ -2,23 +2,31 @@ extName: opentowork
 extDescription: Analyze job postings, tailor your CV and apply, with your local opencode.
 common:
   close: Close
+  cancel: Cancel
 toolbar:
   label: Conversation
 history:
   title: History
   none: No conversations yet.
+  actions: Actions for “$1”
+  rename: Rename
+  renameTitle: Rename the conversation
+  name: Name
+  save: Save
+  archive: Archive
+  archived: Conversation archived
+  undo: Undo
 documents:
   title: Documents
   none: No documents yet.
   download: Download
-  posting: Posting
-  postingDetails: Posting details
-  analysis: Job analysis
-  actions: Browser actions
-  baseCv: Base CV
-  importedCv: Imported CV file
-  criteria: Search criteria
-  previousCv: Base CV replaced on $1
+  fileNames:
+    posting: posting
+    analysis: analysis
+    actions: browser-actions
+    baseCv: base-cv
+    importedCv: imported-cv
+    criteria: search-criteria
   missing: This file is no longer in the workspace.
 steps:
   title: Steps
@@ -85,6 +93,7 @@ chat:
   assistant: Agent
   failed: 'The agent stopped on an error: $1'
   scrollToBottom: Scroll to the latest message
+  followUps: Suggested follow-ups
   usage: $1 tokens
   usageWithCost: $1 tokens · $2
   general: General chat

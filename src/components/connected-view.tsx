@@ -32,7 +32,7 @@ function Screen({ settings, children }: { settings?: ReactNode; children: ReactN
         onSheetChange={setSheet}
         settings={settings}
       />
-      <main className="mx-auto flex w-full max-w-md flex-1 flex-col gap-4 overflow-y-auto px-4 pt-2 pb-8">
+      <main className="mx-auto flex w-full max-w-md flex-1 flex-col gap-4 px-4 pt-2 pb-8">
         {children}
       </main>
     </>
