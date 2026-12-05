@@ -31,7 +31,7 @@ export const CATEGORY_WEIGHTS: Record<CriterionCategory, number> = {
 
 /**
  * What makes a criterion a deal-breaker (decision 0001). The tool's schema and the analyze command both quote it, so
- * the model reads one definition and the deal-breaker badge does not depend on the model.
+ * the model reads one definition instead of two that disagree.
  */
 export const DEAL_BREAKER_RULE =
   'A criterion is a deal-breaker only when the user’s criteria file names it as one, or when it is a legal requirement such as a work permit. A requirement the posting calls mandatory is not a deal-breaker for that alone.'

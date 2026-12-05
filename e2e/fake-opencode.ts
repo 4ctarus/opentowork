@@ -58,7 +58,7 @@ const location = { directory: '/home/someone' }
 
 /**
  * The analysis the stand-in agent shows. The panel computes 67% from it: required skills 0.75 × 45, languages 0 × 10,
- * conditions 1 × 10, over 65 points. Missing German is a deal-breaker.
+ * conditions 1 × 10, over 65 points. Missing German is a deal-breaker: the user's criteria name it as one.
  */
 export const ANALYSIS = {
   job: { title: 'Senior QA Automation Engineer', company: 'Acme' },
@@ -83,7 +83,7 @@ export const ANALYSIS = {
       category: 'languages',
       requirement: 'German',
       status: 'missing',
-      evidence: '',
+      evidence: 'The criteria make German a deal-breaker; the CV lists no German.',
       quote: 'Fluent German',
       dealBreaker: true,
     },
