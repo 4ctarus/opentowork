@@ -75,6 +75,7 @@ test.describe('chat with a stand-in opencode', () => {
     await expect(page.getByText('Evaluate this posting')).toBeVisible()
     await expect(card.getByTestId('match-score')).toHaveText('67%')
 
+    await page.getByRole('button', { name: 'History' }).click()
     await page.getByRole('button', { name: 'New chat' }).click()
     await expect(page.getByText('Ask anything about your job search')).toBeVisible()
   })
@@ -158,7 +159,7 @@ test.describe('analyzing the posting in the active tab, with a stand-in opencode
       })
 
       // The general chat is another conversation.
-      await page.getByRole('button', { name: 'General chat' }).click()
+      await page.getByRole('button', { name: 'General chat', exact: true }).click()
       await expect(page.getByText('Ask anything about your job search')).toBeVisible()
       await expect(card).toHaveCount(0)
 
@@ -178,6 +179,95 @@ test.describe('analyzing the posting in the active tab, with a stand-in opencode
       expect([...opencode.files.keys()].filter((path) => path.endsWith('/job.json'))).toEqual([
         jobPath,
       ])
+    } finally {
+      await board.close()
+    }
+  })
+
+  test('lists the conversations, and the steps and documents of the one shown', async ({
+    context,
+    page,
+  }) => {
+    opencode.files.set(`${WORKSPACE}/profiles/main/base-cv.md`, BASE_CV)
+    const board = await startJobBoard()
+    try {
+      const posting = await context.newPage()
+      await posting.goto(board.postingUrl)
+      await posting.bringToFront()
+      await page.getByRole('button', { name: 'Analyze this posting' }).click()
+      const card = page.getByRole('region', { name: 'Analysis: Senior QA Automation Engineer' })
+      await expect(card.getByTestId('match-score')).toHaveText('67%')
+      await expect(page.getByRole('heading', { level: 1 })).toHaveText(
+        'Senior QA Automation Engineer',
+      )
+
+      // The documents download as they are in the workspace.
+      const jobPath = [...opencode.files.keys()].find((path) => path.endsWith('/job.json'))!
+      await expect
+        .poll(() => opencode.files.has(jobPath.replace('job.json', 'analysis.json')))
+        .toBe(true)
+      await page.getByRole('button', { name: 'Documents' }).click()
+      const sheet = page.getByRole('dialog', { name: 'Documents' })
+      const documents = sheet.getByRole('region', { name: 'Documents' })
+      await expect(documents.getByRole('button', { name: /^Job analysis/ })).toBeVisible()
+      const download = page.waitForEvent('download')
+      await documents.getByRole('button', { name: /^Posting/ }).click()
+      expect((await download).suggestedFilename()).toBe('job.json')
+      expect(readFileSync(await (await download).path(), 'utf8')).toBe(opencode.files.get(jobPath))
+
+      // A step closes the sheet and scrolls the conversation to its message.
+      const steps = sheet.getByRole('region', { name: 'Steps' })
+      await expect(steps.getByRole('button')).toHaveText(['Evaluate this posting', 'Job analysis'])
+      await steps.getByRole('button', { name: 'Evaluate this posting' }).click()
+      await expect(sheet).toHaveCount(0)
+      await expect(page.getByText('Evaluate this posting')).toBeInViewport()
+
+      // The history lists every conversation of the workspace, and switches between them.
+      await page.getByRole('button', { name: 'History' }).click()
+      await page.getByRole('button', { name: 'New chat' }).click()
+      await page.getByLabel('Message').fill('What should I ask about the salary?')
+      await page.getByLabel('Message').press('Enter')
+      await expect(page.getByText('Here is my evaluation.')).toBeVisible()
+      await page.getByRole('button', { name: 'History' }).click()
+      const history = page.getByRole('dialog', { name: 'History' })
+      await expect(history.getByRole('listitem')).toHaveCount(2)
+      await expect(history.getByRole('listitem').first()).toHaveAttribute('aria-current', 'true')
+      await history.getByRole('button', { name: /^Senior QA Automation Engineer/ }).click()
+      await expect(card.getByTestId('match-score')).toHaveText('67%')
+      await expect(page.getByText('What should I ask about the salary?')).toHaveCount(0)
+
+      // Back in the general chat, its conversation is still there.
+      await page.getByRole('button', { name: 'General chat', exact: true }).click()
+      await expect(page.getByText('What should I ask about the salary?')).toBeVisible()
+    } finally {
+      await board.close()
+    }
+  })
+
+  test('shows the history and the documents beside the conversation in a wide panel', async ({
+    context,
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1280, height: 800 })
+    opencode.files.set(`${WORKSPACE}/profiles/main/base-cv.md`, BASE_CV)
+    const board = await startJobBoard()
+    try {
+      const posting = await context.newPage()
+      await posting.goto(board.postingUrl)
+      await posting.bringToFront()
+      await page.getByRole('button', { name: 'Analyze this posting' }).click()
+      await expect(page.getByRole('region', { name: /^Analysis: / })).toBeVisible()
+
+      const history = page.getByRole('navigation', { name: 'History' })
+      await expect(
+        history.getByRole('button', { name: /^Senior QA Automation Engineer/ }),
+      ).toBeVisible()
+      const aside = page.getByRole('complementary', { name: 'Documents' })
+      await expect(aside.getByRole('button', { name: 'Evaluate this posting' })).toBeVisible()
+      await expect(aside.getByRole('button', { name: /^Posting/ })).toBeVisible()
+      // The toolbar keeps Settings only.
+      await expect(page.getByRole('toolbar').getByRole('button')).toHaveCount(1)
+      await expect(page.getByRole('toolbar').getByRole('button')).toHaveAccessibleName('Settings')
     } finally {
       await board.close()
     }
@@ -240,7 +330,7 @@ test.describe('the base CV, with a stand-in opencode', () => {
 
       // pdf.js reads the text in the panel; the file and its text go to the workspace.
       const proposal = page.getByRole('region', { name: 'Proposed base CV' })
-      await expect(proposal.getByRole('heading', { name: 'Base CV' })).toBeVisible()
+      await expect(proposal.getByRole('heading', { name: 'Base CV', exact: true })).toBeVisible()
       await expect(proposal.getByText('Playwright, TypeScript')).toBeVisible()
       await expect(proposal.getByText('The dates of the first position are unclear.')).toBeVisible()
       await expect(page.getByText('Import my CV')).toBeVisible()
@@ -291,6 +381,17 @@ test.describe('the base CV, with a stand-in opencode', () => {
       /\/profiles\/main\/history\/base-cv\.\d{4}-\d\d-\d\dT\d\d-\d\d-\d\dZ\.md$/.test(path),
     )
     expect(history.map(([, content]) => content)).toEqual(['# Old CV\n'])
+
+    // The general chat's documents: the base CV, the file it came from and the one it replaced.
+    await page.getByRole('button', { name: 'Documents' }).click()
+    const documents = page.getByRole('dialog', { name: 'Documents' }).getByRole('region', {
+      name: 'Documents',
+    })
+    await expect(documents.getByRole('listitem')).toHaveText([
+      /^Base CVbase-cv\.md/,
+      /^Imported CV filebase-cv\.source\.md/,
+      /^Base CV replaced on .+base-cv\.\d{4}-.+\.md/,
+    ])
   })
 
   test('reviews the base CV and applies the changes the user accepted', async ({ page }) => {
@@ -328,6 +429,22 @@ test.describe('the base CV, with a stand-in opencode', () => {
       /\/profiles\/main\/history\/base-cv\.[^/]+\.md$/.test(path),
     )
     expect(history.map(([, content]) => content)).toEqual([BASE_CV])
+  })
+
+  test('downloads the CV file the user imported, byte for byte', async ({ page }) => {
+    const pdf = pdfWithLines(['Jane Doe', 'QA engineer'])
+    await page.getByLabel('CV file').setInputFiles({
+      name: 'cv.pdf',
+      mimeType: 'application/pdf',
+      buffer: pdf,
+    })
+    await expect(page.getByRole('region', { name: 'Proposed base CV' })).toBeVisible()
+    await page.getByRole('button', { name: 'Documents' }).click()
+    const documents = page.getByRole('dialog', { name: 'Documents' })
+    const download = page.waitForEvent('download')
+    await documents.getByRole('button', { name: /^Imported CV file/ }).click()
+    expect((await download).suggestedFilename()).toBe('base-cv.source.pdf')
+    expect(readFileSync(await (await download).path()).equals(pdf)).toBe(true)
   })
 
   test('explains a file it cannot read', async ({ page }) => {
@@ -400,6 +517,9 @@ test.describe('chat with the real opencode', () => {
     test.setTimeout(300_000)
     const workspace = mkdtempSync(path.join(tmpdir(), 'opentowork-e2e-'))
     try {
+      // Without an approved base CV, the agent proposes one before it evaluates anything.
+      mkdirSync(path.join(workspace, 'profiles/main'), { recursive: true })
+      writeFileSync(path.join(workspace, 'profiles/main/base-cv.md'), BASE_CV)
       await openWorkspace(page, panelUrl, workspace)
       expect(readFileSync(path.join(workspace, 'opencode.jsonc'), 'utf8')).toContain('"opentowork"')
 

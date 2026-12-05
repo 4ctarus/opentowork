@@ -1,6 +1,13 @@
 import { useMutation, useQuery } from '@tanstack/react-query'
-import { ArrowUpIcon, SparklesIcon, SquareIcon } from 'lucide-react'
-import { type Dispatch, type ReactNode, useState } from 'react'
+import {
+  type Dispatch,
+  type ReactNode,
+  type Ref,
+  useImperativeHandle,
+  useRef,
+  useState,
+} from 'react'
+import type { StickToBottomContext } from 'use-stick-to-bottom'
 
 import { i18n } from '#i18n'
 import {
@@ -9,53 +16,38 @@ import {
   ConversationEmptyState,
   ConversationScrollButton,
 } from '@/components/ai-elements/conversation'
-import { Message, MessageContent, MessageResponse } from '@/components/ai-elements/message'
-import { Reasoning } from '@/components/ai-elements/reasoning'
-import { Tool, ToolContent, ToolHeader, ToolSection } from '@/components/ai-elements/tool'
 import { AnalysisCard } from '@/components/analysis-card'
 import { ConnectionError } from '@/components/connection-error'
-import { BaseCvCard, type CvActions, RequestFileCard } from '@/components/cv-cards'
+import { BaseCvCard, RequestFileCard } from '@/components/cv-cards'
 import { CvReviewCard } from '@/components/cv-review-card'
+import { commandLabel, displayToolLabel } from '@/components/labels'
+import { ChatInput } from '@/components/lime/ai/chat-input'
+import { Message } from '@/components/lime/ai/message'
+import { ToolCall, type ToolCallStatus } from '@/components/lime/ai/tool-call'
+import { Icon, Idea, MagicWand } from '@/components/lime/icon'
+import { Button, Spinner } from '@/components/lime/ui/button'
+import {
+  Collapsible,
+  CollapsibleContent,
+  CollapsibleTrigger,
+} from '@/components/lime/ui/collapsible'
+import { Markdown } from '@/components/markdown'
 import { Notice } from '@/components/notice'
-import { Button } from '@/components/ui/button'
-import { Textarea } from '@/components/ui/textarea'
 import type { ChatsAction } from '@/lib/chat/chats'
-import { commandOfMessage } from '@/lib/chat/commands'
+import { commandOfChatMessage } from '@/lib/chat/commands'
 import type { ChatMessage, ChatPart, ChatState } from '@/lib/chat/state'
-import { type DisplayToolName, findDisplayTool } from '@/lib/display-tools'
+import type { CvActions } from '@/lib/cv/use-cv-actions'
+import { findDisplayTool } from '@/lib/display-tools'
 import { showAnalysisInput } from '@/lib/display-tools/analysis'
 import { requestFileInput, showBaseCvInput } from '@/lib/display-tools/cv'
 import { showCvReviewInput } from '@/lib/display-tools/review'
 import type { Connection, OpencodeClient } from '@/lib/opencode/client'
 import { interruptSession, loadChat, replyPermission, sendPrompt } from '@/lib/opencode/sessions'
-import type { CommandName } from '@/lib/workspace/templates'
 
-function commandLabel(name: CommandName): string {
-  switch (name) {
-    case 'analyze':
-      return i18n.t('chat.commands.analyze')
-    case 'import-cv':
-      return i18n.t('chat.commands.importCv')
-    case 'base-cv-approved':
-      return i18n.t('chat.commands.baseCvApproved')
-    case 'review-cv':
-      return i18n.t('chat.commands.reviewCv')
-    case 'cv-review-done':
-      return i18n.t('chat.commands.cvReviewDone')
-  }
-}
-
-function displayToolLabel(name: DisplayToolName): string {
-  switch (name) {
-    case 'show_analysis':
-      return i18n.t('tools.showAnalysis')
-    case 'request_file':
-      return i18n.t('tools.requestFile')
-    case 'show_base_cv':
-      return i18n.t('tools.showBaseCv')
-    case 'show_cv_review':
-      return i18n.t('tools.showCvReview')
-  }
+/** What the conversation's steps do with it. */
+export interface ChatViewHandle {
+  /** Scrolls to the element of a step: its command's message or its card. */
+  scrollToStep: (id: string) => void
 }
 
 /** A tool call: a display tool's card once its input is valid, otherwise what was called and what it returned. */
@@ -85,23 +77,49 @@ function ToolPart({
       if (review.success) return <CvReviewCard review={review.data} answered={answered} cv={cv} />
     }
   }
+  const status: ToolCallStatus =
+    part.state === 'error' ? 'failed' : part.state === 'completed' ? 'done' : 'running'
   return (
-    <Tool>
-      <ToolHeader title={display ? displayToolLabel(display) : part.name} state={part.state} />
-      <ToolContent>
-        {part.input !== undefined && (
-          <ToolSection title={i18n.t('tools.input')}>
-            {JSON.stringify(part.input, null, 2)}
-          </ToolSection>
-        )}
-        {part.output && <ToolSection title={i18n.t('tools.output')}>{part.output}</ToolSection>}
-        {part.error && (
-          <ToolSection title={i18n.t('tools.error')} tone="error">
-            {part.error}
-          </ToolSection>
-        )}
-      </ToolContent>
-    </Tool>
+    <ToolCall
+      status={status}
+      label={display ? displayToolLabel(display) : part.name}
+      statusLabel={toolStatusLabel(status)}
+      detail={part.error}
+    />
+  )
+}
+
+function toolStatusLabel(status: ToolCallStatus): string {
+  switch (status) {
+    case 'running':
+      return i18n.t('tools.running')
+    case 'done':
+      return i18n.t('tools.completed')
+    case 'failed':
+      return i18n.t('tools.error')
+  }
+}
+
+/** The model's reasoning: open while it thinks, closed after. */
+function Reasoning({ text, streaming }: { text: string; streaming: boolean }) {
+  const [open, setOpen] = useState(streaming)
+  const [wasStreaming, setWasStreaming] = useState(streaming)
+  if (wasStreaming !== streaming) {
+    setWasStreaming(streaming)
+    setOpen(streaming)
+  }
+  return (
+    <Collapsible open={open} onOpenChange={setOpen}>
+      <CollapsibleTrigger className="w-fit justify-start text-fg-2">
+        <span className="flex items-center gap-2">
+          <Icon icon={Idea} />
+          {streaming ? i18n.t('chat.thinking') : i18n.t('chat.reasoning')}
+        </span>
+      </CollapsibleTrigger>
+      <CollapsibleContent className="ps-6 text-sm text-fg-2">
+        <Markdown isAnimating={streaming}>{text}</Markdown>
+      </CollapsibleContent>
+    </Collapsible>
   )
 }
 
@@ -117,46 +135,45 @@ function ChatMessageView({
 }) {
   if (message.parts.length === 0) return null
   if (message.role === 'user') {
-    const text = message.parts.map((part) => (part.type === 'text' ? part.text : '')).join('')
     // A command's message is its whole template: the panel shows what the user asked.
-    const command = commandOfMessage(text)
+    const command = commandOfChatMessage(message)
     return (
-      <Message from="user">
-        <MessageContent className="whitespace-pre-wrap">
-          {command ? (
-            <span className="flex items-center gap-1.5">
-              <SparklesIcon className="size-3.5" aria-hidden />
-              {commandLabel(command.name)}
-            </span>
-          ) : (
-            text
-          )}
-        </MessageContent>
+      <Message from="user" data-step={message.id}>
+        {command ? (
+          <span className="flex items-center gap-2 text-sm font-medium">
+            <Icon icon={MagicWand} />
+            {commandLabel(command.name)}
+          </span>
+        ) : (
+          <span className="whitespace-pre-wrap">
+            {message.parts.map((part) => (part.type === 'text' ? part.text : '')).join('')}
+          </span>
+        )}
       </Message>
     )
   }
   return (
-    <Message from="assistant">
-      <MessageContent>
+    <Message from="assistant" name={i18n.t('chat.assistant')}>
+      <div className="flex flex-col gap-3">
         {message.parts.map((part) => {
           switch (part.type) {
             case 'text':
               return (
-                <MessageResponse key={part.id} isAnimating={part.streaming}>
+                <Markdown key={part.id} isAnimating={part.streaming}>
                   {part.text}
-                </MessageResponse>
+                </Markdown>
               )
             case 'reasoning':
-              return (
-                <Reasoning key={part.id} isStreaming={part.streaming}>
-                  {part.text}
-                </Reasoning>
-              )
+              return <Reasoning key={part.id} text={part.text} streaming={part.streaming} />
             case 'tool':
-              return <ToolPart key={part.id} part={part} answered={answered} cv={cv} />
+              return (
+                <div key={part.id} data-step={part.id}>
+                  <ToolPart part={part} answered={answered} cv={cv} />
+                </div>
+              )
           }
         })}
-      </MessageContent>
+      </div>
     </Message>
   )
 }
@@ -172,14 +189,14 @@ function PermissionCard({
     <Notice>
       <p>{i18n.t('permissions.asked', [request.action])}</p>
       {request.resources.length > 0 && (
-        <ul className="font-mono text-xs break-all">
+        <ul className="font-mono text-sm break-all">
           {request.resources.map((resource) => (
             <li key={resource}>{resource}</li>
           ))}
         </ul>
       )}
-      <div className="flex gap-2">
-        <Button size="sm" onClick={() => onReply('once')}>
+      <div className="flex flex-wrap gap-2">
+        <Button size="sm" variant="solid" onClick={() => onReply('once')}>
           {i18n.t('permissions.allowOnce')}
         </Button>
         <Button size="sm" variant="outline" onClick={() => onReply('reject')}>
@@ -205,7 +222,7 @@ function Usage({ usage }: { usage: NonNullable<ChatState['usage']> }) {
         }).format(usage.cost)
       : undefined
   return (
-    <span className="text-xs text-muted-foreground">
+    <span className="px-2 text-xs text-fg-3 tabular-nums">
       {cost ? i18n.t('chat.usageWithCost', [count, cost]) : i18n.t('chat.usage', [count])}
     </span>
   )
@@ -225,6 +242,7 @@ export function ChatView({
   onSessionLost,
   cv,
   emptyAction,
+  ref,
 }: {
   connection: Connection
   client: OpencodeClient
@@ -238,8 +256,23 @@ export function ChatView({
   cv: CvActions
   /** Shown under the empty chat's text. */
   emptyAction?: ReactNode
+  ref?: Ref<ChatViewHandle>
 }) {
   const [text, setText] = useState('')
+  const scroller = useRef<StickToBottomContext>(null)
+  useImperativeHandle(ref, () => ({
+    scrollToStep(id) {
+      const scroll = scroller.current?.scrollRef.current
+      const target = scroller.current?.contentRef.current?.querySelector(
+        `[data-step="${CSS.escape(id)}"]`,
+      )
+      if (!scroll || !target) return
+      // Leaves the latest message, which the conversation would otherwise scroll back to.
+      scroller.current?.stopScroll()
+      const top = target.getBoundingClientRect().top - scroll.getBoundingClientRect().top
+      scroll.scrollTo({ top: scroll.scrollTop + top - 16, behavior: 'smooth' })
+    },
+  }))
 
   // The chat as opencode stored it, read when it is shown and no event built it yet.
   const history = useQuery({
@@ -266,7 +299,6 @@ export function ChatView({
     mutationFn: async (prompt: string) => {
       await sendPrompt(client, sessionID ?? (await createSession()), prompt)
     },
-    onSuccess: () => setText(''),
   })
   const stop = useMutation({ mutationFn: (id: string) => interruptSession(client, id) })
   const reply = useMutation({
@@ -282,14 +314,9 @@ export function ChatView({
   )
   const error = send.error ?? stop.error ?? reply.error ?? history.error
 
-  function submit() {
-    const prompt = text.trim()
-    if (prompt && !send.isPending) send.mutate(prompt)
-  }
-
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-3">
-      <Conversation className="min-h-0 flex-1 rounded-lg border">
+      <Conversation className="min-h-0 flex-1" contextRef={scroller}>
         <ConversationContent>
           {messages.length === 0 ? (
             <ConversationEmptyState
@@ -309,13 +336,16 @@ export function ChatView({
             ))
           )}
           {running && !streaming && (
-            <p className="animate-pulse text-muted-foreground">{i18n.t('chat.working')}</p>
+            <p className="flex items-center gap-2 text-sm text-fg-2">
+              <Spinner />
+              {i18n.t('chat.working')}
+            </p>
           )}
           {chat?.outcome?.type === 'interrupted' && (
-            <p className="text-muted-foreground">{i18n.t('chat.stopped')}</p>
+            <p className="text-sm text-fg-2">{i18n.t('chat.stopped')}</p>
           )}
           {chat?.outcome?.type === 'failed' && (
-            <Notice variant="destructive">
+            <Notice tone="danger">
               <p>{i18n.t('chat.failed', [chat.outcome.message])}</p>
             </Notice>
           )}
@@ -343,47 +373,28 @@ export function ChatView({
         />
       )}
 
-      <form
-        className="flex flex-col gap-2"
-        onSubmit={(event) => {
-          event.preventDefault()
-          submit()
-        }}
-      >
-        <Textarea
-          aria-label={i18n.t('chat.message')}
-          placeholder={i18n.t('chat.placeholder')}
-          className="max-h-48 min-h-16 resize-none"
+      <div className="flex flex-col gap-1">
+        <ChatInput
           value={text}
-          onChange={(event) => setText(event.target.value)}
-          onKeyDown={(event) => {
-            if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) {
-              event.preventDefault()
-              submit()
-            }
+          onValueChange={setText}
+          onSubmit={(prompt) =>
+            // The field clears on submit: a prompt that fails to send comes back, before what was typed since.
+            send.mutate(prompt, {
+              onError: () => setText((typed) => (typed.trim() ? `${prompt}\n${typed}` : prompt)),
+            })
+          }
+          pending={send.isPending}
+          placeholder={i18n.t('chat.placeholder')}
+          running={running && chat !== undefined}
+          onStop={() => chat && stop.mutate(chat.sessionID)}
+          labels={{
+            message: i18n.t('chat.message'),
+            send: i18n.t('chat.send'),
+            stop: i18n.t('chat.stop'),
           }}
         />
-        <div className="flex items-center gap-2">
-          {chat?.usage && <Usage usage={chat.usage} />}
-          <div className="ml-auto flex gap-2">
-            {running && chat && (
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                onClick={() => stop.mutate(chat.sessionID)}
-              >
-                <SquareIcon />
-                {i18n.t('chat.stop')}
-              </Button>
-            )}
-            <Button type="submit" size="sm" disabled={!text.trim() || send.isPending}>
-              <ArrowUpIcon />
-              {i18n.t('chat.send')}
-            </Button>
-          </div>
-        </div>
-      </form>
+        {chat?.usage && <Usage usage={chat.usage} />}
+      </div>
     </div>
   )
 }

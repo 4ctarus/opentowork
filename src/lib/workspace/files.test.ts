@@ -1,12 +1,22 @@
 import { describe, expect, it } from 'vitest'
 
 import { createOpencodeClient } from '../opencode/client'
-import { joinPath, readWorkspaceFile, writeWorkspaceFile } from './files'
+import {
+  joinPath,
+  listWorkspaceFolder,
+  readWorkspaceBlob,
+  readWorkspaceFile,
+  writeWorkspaceFile,
+} from './files'
 
 const directory = '/home/someone/opentowork'
+const connection = { serverUrl: 'http://127.0.0.1:49374', token: 't0ken' }
 
-/** opencode's file routes: `fs.read` takes a path relative to the location, `fs.write` an absolute one. */
-function fakeOpencode(files: Map<string, string>) {
+/**
+ * opencode's file routes: `fs.read` and `fs.list` take a path relative to the location, `fs.write` an absolute one.
+ * `fs.list` answers a folder's entries, each folder's path ending with `/`.
+ */
+function fakeOpencode(files: Map<string, string | Uint8Array<ArrayBuffer>>) {
   const fetchImpl: typeof fetch = async (input, init) => {
     const request = new Request(input, init)
     const url = new URL(request.url)
@@ -18,13 +28,31 @@ function fakeOpencode(files: Map<string, string>) {
         return Response.json({ _tag: 'FileNotFoundError', path: relative }, { status: 404 })
       return new Response(content, { headers: { 'Content-Type': 'application/json' } })
     }
+    if (url.pathname === '/api/fs/list') {
+      const location = url.searchParams.get('location[directory]')
+      const folder = url.searchParams.get('path') ?? ''
+      const prefix = `${location}/${folder}/`
+      const entries = new Map<string, 'file' | 'directory'>()
+      for (const file of files.keys()) {
+        if (!file.startsWith(prefix)) continue
+        const [name, ...rest] = file.slice(prefix.length).split('/')
+        if (rest.length > 0) entries.set(`${folder}/${name}/`, 'directory')
+        else entries.set(`${folder}/${name}`, 'file')
+      }
+      if (entries.size === 0)
+        return Response.json({ _tag: 'FileNotFoundError', path: folder }, { status: 404 })
+      return Response.json({
+        location: { directory: location },
+        data: [...entries].map(([path, type]) => ({ path, type })),
+      })
+    }
     if (url.pathname === '/api/experimental/fs/write') {
       files.set(url.searchParams.get('path') ?? '', await request.text())
       return Response.json({ location: { directory: '/home/someone' }, data: {} })
     }
     return new Response(null, { status: 404 })
   }
-  return createOpencodeClient({ serverUrl: 'http://127.0.0.1:49374', token: 't0ken' }, fetchImpl)
+  return createOpencodeClient(connection, fetchImpl)
 }
 
 describe('readWorkspaceFile', () => {
@@ -39,6 +67,53 @@ describe('readWorkspaceFile', () => {
     await expect(readWorkspaceFile(fakeOpencode(new Map()), directory, 'x.json')).resolves.toBe(
       null,
     )
+  })
+})
+
+describe('readWorkspaceBlob', () => {
+  it('reads a file as its bytes', async () => {
+    const bytes = new Uint8Array([0x25, 0x50, 0x44, 0x46, 0xff, 0x00])
+    const files = new Map([[`${directory}/applications/a/cv.pdf`, bytes]])
+    const blob = await readWorkspaceBlob(fakeOpencode(files), directory, 'applications/a/cv.pdf')
+    expect(blob).toBeInstanceOf(Blob)
+    expect(await blob?.bytes()).toEqual(bytes)
+  })
+
+  it('gives null for a missing file', async () => {
+    await expect(readWorkspaceBlob(fakeOpencode(new Map()), directory, 'cv.pdf')).resolves.toBe(
+      null,
+    )
+  })
+})
+
+describe('listWorkspaceFolder', () => {
+  it('lists the files and folders a folder holds, relative to the workspace', async () => {
+    const files = new Map([
+      [`${directory}/applications/a/job.json`, '{}'],
+      [`${directory}/applications/a/cv/cv.md`, '# CV'],
+      [`${directory}/applications/b/job.json`, '{}'],
+    ])
+    await expect(
+      listWorkspaceFolder(fakeOpencode(files), directory, 'applications/a'),
+    ).resolves.toEqual([
+      { path: 'applications/a/job.json', type: 'file' },
+      { path: 'applications/a/cv/', type: 'directory' },
+    ])
+  })
+
+  it('gives null for a missing folder', async () => {
+    await expect(
+      listWorkspaceFolder(fakeOpencode(new Map()), directory, 'applications/a'),
+    ).resolves.toBe(null)
+  })
+
+  it('fails on any other error', async () => {
+    const client = createOpencodeClient(connection, async () =>
+      Response.json({ _tag: 'InvalidRequestError', message: 'Bad path' }, { status: 400 }),
+    )
+    await expect(listWorkspaceFolder(client, directory, 'applications/a')).rejects.toMatchObject({
+      code: 'unexpected-response',
+    })
   })
 })
 

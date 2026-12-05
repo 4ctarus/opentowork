@@ -72,9 +72,10 @@ drives the browser.
   - TypeScript 7 (the native compiler), pnpm.
   - [WXT](https://wxt.dev) 0.21, on Vite 8, for the extension: dev server, build, packaging (`wxt zip`).
   - Vite+ (`vp lint`, `vp fmt`, `vp test`: oxlint, oxfmt and Vitest), Playwright for end-to-end tests.
-  - Interface: React 19, Tailwind 4, shadcn/ui on Base UI, [AI Elements](https://elements.ai-sdk.dev) for the chat
-    (shadcn registry components, copied into the repository and fed with opencode's events), Streamdown for Markdown
-    as it streams.
+  - Interface: React 19, Tailwind 4, the [Lime](https://design.how/systems/lime) design system on Base UI (MIT,
+    components and tokens copied into the repository, its chat components included), Carbon icons, Hanken Grotesk
+    bundled with the extension, Streamdown for Markdown as it streams. Lime replaced shadcn/ui and
+    [AI Elements](https://elements.ai-sdk.dev), whose conversation scroller remains.
   - Data: TanStack Query for requests to opencode, Zod for every schema.
   - The opencode client is typed from opencode's `/openapi.json`, kept in `opencode/` (openapi-typescript and
     openapi-fetch). The event stream is read with `eventsource-parser` over `fetch`, because `EventSource` cannot send
@@ -87,6 +88,7 @@ drives the browser.
     the local opencode. TanStack Router only if the panel outgrows its few views.
   - Considered: [UI SDK](https://ui-sdk.dev) (Vercel Labs), headless components shadcn can also build on. It has no chat
     components and is in beta (0.1.0-beta.24 on this date); to revisit once it is stable.
+  - Carbon's install scripts only send usage data to IBM: `pnpm-workspace.yaml` does not run them.
 - **License**: MIT, like browse.
 - **Language**: code, documentation, commands and file names are in English.
 

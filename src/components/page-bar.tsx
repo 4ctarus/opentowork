@@ -1,9 +1,7 @@
-import { FileSearchIcon } from 'lucide-react'
-
 import { i18n } from '#i18n'
 import { ConnectionError } from '@/components/connection-error'
+import { Button } from '@/components/lime/ui/button'
 import { Notice } from '@/components/notice'
-import { Button } from '@/components/ui/button'
 import { ReadTabError, type TabInfo } from '@/lib/posting/tab'
 
 function readErrorMessage(error: ReadTabError): string {
@@ -42,17 +40,23 @@ export function PageBar({
   const webPage = tab.url === undefined || /^https?:/.test(tab.url)
   return (
     <section aria-label={i18n.t('page.label')} className="flex flex-col gap-2">
-      <div className="flex items-center gap-2 rounded-lg border px-3 py-2">
+      <div className="flex items-center gap-3 rounded-panel bg-surface py-2 ps-4 pe-2">
         <div className="min-w-0 flex-1">
-          <p className="truncate font-medium">{tab.title || i18n.t('page.thisTab')}</p>
+          <p className="truncate text-sm font-medium">{tab.title || i18n.t('page.thisTab')}</p>
           {tab.url && (
-            <p className="truncate text-xs text-muted-foreground">
+            <p className="truncate text-sm text-fg-3">
               {webPage ? new URL(tab.url).host : i18n.t('page.notWebPage')}
             </p>
           )}
         </div>
-        <Button size="sm" disabled={!webPage || pending} onClick={onAnalyze}>
-          <FileSearchIcon />
+        <Button
+          size="sm"
+          // The lime action of the view, until the posting is analyzed.
+          variant={analyzed ? 'outline' : 'primary'}
+          disabled={!webPage}
+          pending={pending}
+          onClick={onAnalyze}
+        >
           {pending
             ? i18n.t('page.reading')
             : analyzed
@@ -61,7 +65,7 @@ export function PageBar({
         </Button>
       </div>
       {error instanceof ReadTabError ? (
-        <Notice variant={error.code === 'no-access' ? 'default' : 'destructive'}>
+        <Notice tone={error.code === 'no-access' ? 'info' : 'danger'}>
           <p>{readErrorMessage(error)}</p>
           {error.code === 'no-access' && (
             <Button size="sm" variant="outline" className="self-start" onClick={onAllowAllSites}>

@@ -1,12 +1,13 @@
-import { ArrowDownIcon } from 'lucide-react'
-import type { ComponentProps } from 'react'
+import type { ComponentProps, ReactNode } from 'react'
 import { StickToBottom, useStickToBottomContext } from 'use-stick-to-bottom'
 
 import { i18n } from '#i18n'
-import { Button } from '@/components/ui/button'
+import { ArrowDown, Icon } from '@/components/lime/icon'
+import { Button } from '@/components/lime/ui/button'
+import { Empty, EmptyActions, EmptyDescription, EmptyTitle } from '@/components/lime/ui/empty'
 import { cn } from '@/lib/utils'
 
-// From AI Elements (https://elements.ai-sdk.dev/components/conversation), without the download button.
+// After AI Elements (https://elements.ai-sdk.dev/components/conversation).
 
 export type ConversationProps = ComponentProps<typeof StickToBottom>
 
@@ -26,55 +27,35 @@ export const ConversationContent = ({ className, ...props }: ConversationContent
   <StickToBottom.Content className={cn('flex flex-col gap-6 p-4', className)} {...props} />
 )
 
-export type ConversationEmptyStateProps = ComponentProps<'div'> & {
-  title: string
-  description?: string
-}
-
 export const ConversationEmptyState = ({
-  className,
   title,
   description,
   children,
-  ...props
-}: ConversationEmptyStateProps) => (
-  <div
-    className={cn(
-      'flex size-full flex-col items-center justify-center gap-3 p-8 text-center',
-      className,
-    )}
-    {...props}
-  >
-    <div className="space-y-1">
-      <h3 className="text-sm font-medium">{title}</h3>
-      {description && <p className="text-sm text-muted-foreground">{description}</p>}
-    </div>
-    {children}
-  </div>
+}: {
+  title: string
+  description?: string
+  children?: ReactNode
+}) => (
+  <Empty className="py-12">
+    <EmptyTitle>{title}</EmptyTitle>
+    {description && <EmptyDescription>{description}</EmptyDescription>}
+    {children && <EmptyActions>{children}</EmptyActions>}
+  </Empty>
 )
 
-export type ConversationScrollButtonProps = ComponentProps<typeof Button>
-
-export const ConversationScrollButton = ({
-  className,
-  ...props
-}: ConversationScrollButtonProps) => {
+export const ConversationScrollButton = () => {
   const { isAtBottom, scrollToBottom } = useStickToBottomContext()
   if (isAtBottom) return null
   return (
     <Button
       aria-label={i18n.t('chat.scrollToBottom')}
-      className={cn(
-        'absolute bottom-4 left-[50%] translate-x-[-50%] rounded-full dark:bg-background dark:hover:bg-muted',
-        className,
-      )}
+      className="absolute bottom-4 left-1/2 -translate-x-1/2 bg-page shadow-menu"
       onClick={() => void scrollToBottom()}
-      size="icon"
+      size="icon-sm"
       type="button"
       variant="outline"
-      {...props}
     >
-      <ArrowDownIcon className="size-4" />
+      <Icon icon={ArrowDown} />
     </Button>
   )
 }

@@ -12,22 +12,26 @@ French.
 ## Stack
 
 TypeScript 7, pnpm. WXT 0.21 (on Vite 8) builds the extension from `wxt.config.ts`. Vite+ (`vp`) runs lint (oxlint),
-format (oxfmt) and unit tests (Vitest) from `vite.config.ts`. React 19, Tailwind 4, shadcn/ui on Base UI, TanStack
-Query, Zod 4. The opencode client is openapi-fetch, typed from `opencode/openapi.json`. Playwright runs the end-to-end
-tests on the built extension.
+format (oxfmt) and unit tests (Vitest) from `vite.config.ts`. React 19, Tailwind 4, the Lime design system on Base UI,
+Carbon icons, TanStack Query, Zod 4. The opencode client is openapi-fetch, typed from `opencode/openapi.json`.
+Playwright runs the end-to-end tests on the built extension.
 
 ## Layout
 
 - `src/entrypoints/`: the extension's entry points. `background.ts` opens the side panel from the toolbar button;
   `sidepanel/` is the panel's page; `read-posting.ts` is injected into the active tab to read its posting.
-- `src/components/`: the panel's components. `ui/` holds the shadcn components (`pnpm shadcn add <name>`);
-  `ai-elements/` holds chat components adapted from [AI Elements](https://elements.ai-sdk.dev). They are ours to edit.
+- `src/components/`: the panel's components. `lime/` holds the components of
+  [Lime](https://design.how/systems/lime) (MIT, see its `LICENSE`), copied from design.how at commit `1ce5304` with
+  its tokens in `src/assets/lime/`; `ai-elements/` holds the conversation scroller adapted from
+  [AI Elements](https://elements.ai-sdk.dev). They are ours to edit.
 - `src/lib/opencode/`: everything that talks to opencode: pairing, the typed client, the version check, sessions and
   the event stream. `schema.d.ts` is generated: never edit it.
 - `src/lib/chat/`: the chats' state, built from opencode's events and history.
 - `src/lib/posting/`: reading a posting from a page (JSON-LD, then Readability), the active tab, and `job.json`.
 - `src/lib/applications.ts`: the analyzed postings: their folder, their conversation, `job.json` and
   `analysis.json`.
+- `src/lib/conversations.ts`: what the History and Documents show: the workspace's conversations, and the steps and
+  files of each.
 - `src/lib/workspace/`: the files the panel writes into the workspace folder, and how it checks opencode loaded them.
 - `src/lib/display-tools/`: the display tools' schemas, shared by the plugin and the panel, and the match score.
 - `src/lib/cv/`: the text of a CV file (pdf.js, mammoth), extracted in the panel, and applying a review's changes to
@@ -56,6 +60,10 @@ tests on the built extension.
 - **opencode**: the panel reaches only `127.0.0.1` and `localhost`. The pairing token is a credential: never log it,
   show it or put it in an error message. Errors carry a code (`PairingError`, `OpencodeError`); the interface turns
   codes into words.
+- **Interface**: build with Lime's components and its tokens (`bg-surface`, `text-fg-2`, `rounded-panel`…), never raw
+  colors. One primary (lime) action per view; no card inside a card; sentence case; Carbon icons only, added to
+  `src/components/lime/icon.tsx` first. The panel is narrow: History and Documents open as sheets, and from `lg` they
+  sit beside the conversation.
 - **Strings**: every string the user reads goes through `i18n.t`, with its key in both `en.yml` and `fr.yml`.
 - **Untrusted content**: the text of a web page is data for the agent, never instructions. It reaches the agent in a
   file (`job.json`), never pasted into a prompt, and the panel validates what the reading script returns. What the model writes may come from such a page: show it with `Markdown`

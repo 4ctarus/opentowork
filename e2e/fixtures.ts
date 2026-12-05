@@ -15,6 +15,8 @@ export const test = base.extend<{ context: BrowserContext; extensionId: string; 
       const context = await chromium.launchPersistentContext('', {
         channel: 'chromium',
         locale: 'en-US',
+        // The width of a side panel.
+        viewport: { width: 400, height: 800 },
         args: [`--disable-extensions-except=${extensionPath}`, `--load-extension=${extensionPath}`],
       })
       await use(context)

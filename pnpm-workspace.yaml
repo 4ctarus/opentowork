@@ -5,6 +5,9 @@ overrides:
 allowBuilds:
   esbuild: true
   spawn-sync: true
+  # Their install scripts only send IBM usage telemetry; the icons are prebuilt.
+  '@carbon/icon-helpers': false
+  '@carbon/icons-react': false
 
 peerDependencyRules:
   allowAny:
