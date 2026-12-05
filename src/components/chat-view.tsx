@@ -22,11 +22,12 @@ import { ConnectionError } from '@/components/connection-error'
 import { BaseCvCard, RequestFileCard } from '@/components/cv-cards'
 import { CvReviewCard } from '@/components/cv-review-card'
 import { commandLabel, displayToolLabel } from '@/components/labels'
+import { ApprovalRequest } from '@/components/lime/ai/approval-request'
 import { ChatInput } from '@/components/lime/ai/chat-input'
 import { Message } from '@/components/lime/ai/message'
 import { ToolCall, type ToolCallStatus } from '@/components/lime/ai/tool-call'
 import { Icon, Idea, MagicWand } from '@/components/lime/icon'
-import { Button, Spinner } from '@/components/lime/ui/button'
+import { Spinner } from '@/components/lime/ui/button'
 import {
   Collapsible,
   CollapsibleContent,
@@ -187,28 +188,26 @@ function PermissionCard({
   onReply,
 }: {
   request: PermissionRequest
-  pending: boolean
+  pending?: 'approve' | 'decline'
   onReply: (decision: 'once' | 'reject') => void
 }) {
   return (
-    <Notice>
-      <p>{i18n.t('permissions.asked', [request.action])}</p>
+    <ApprovalRequest
+      title={i18n.t('permissions.title', [request.action])}
+      reason={i18n.t('permissions.reason')}
+      pending={pending}
+      onApprove={() => onReply('once')}
+      onDecline={() => onReply('reject')}
+      labels={{ approve: i18n.t('permissions.allowOnce'), decline: i18n.t('permissions.deny') }}
+    >
       {request.resources.length > 0 && (
-        <ul className="font-mono text-sm break-all">
+        <ul className="font-mono text-sm break-all text-fg-2">
           {request.resources.map((resource) => (
             <li key={resource}>{resource}</li>
           ))}
         </ul>
       )}
-      <div className="flex flex-wrap gap-2">
-        <Button size="sm" variant="solid" disabled={pending} onClick={() => onReply('once')}>
-          {i18n.t('permissions.allowOnce')}
-        </Button>
-        <Button size="sm" variant="outline" disabled={pending} onClick={() => onReply('reject')}>
-          {i18n.t('permissions.deny')}
-        </Button>
-      </div>
-    </Notice>
+    </ApprovalRequest>
   )
 }
 
@@ -387,7 +386,12 @@ export function ChatView({
             .filter((request) => !replied.has(request.id))
             .map((request) => {
               const browse = browseRequest(request, messages)
-              const pending = reply.isPending && reply.variables.request.id === request.id
+              const pending =
+                reply.isPending && reply.variables.request.id === request.id
+                  ? reply.variables.decision === 'once'
+                    ? 'approve'
+                    : 'decline'
+                  : undefined
               const onReply = (decision: 'once' | 'reject') =>
                 reply.mutate({ request, decision, browse })
               return browse ? (

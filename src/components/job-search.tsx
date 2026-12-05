@@ -217,6 +217,7 @@ export function JobSearch({
             <PageBar
               tab={tab}
               analyzed={tabApplication !== undefined}
+              asking={(chat?.permissions.length ?? 0) > 0}
               pending={analyze.isPending}
               error={analyze.variables === tab.id ? analyze.error : null}
               serverUrl={connection.serverUrl}

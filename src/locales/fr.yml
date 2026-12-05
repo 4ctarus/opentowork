@@ -103,11 +103,11 @@ tools:
   showBaseCv: CV de base
   showCvReview: Revue du CV
 permissions:
-  asked: "L'agent demande à utiliser « $1 » sur :"
+  title: Utiliser « $1 »
+  reason: Les règles de votre dossier vous demandent votre accord
   allowOnce: Autoriser une fois
   deny: Refuser
 browseActions:
-  label: Action dans le navigateur
   quoted: « $1 »
   element: l'élément $1
   point: le point $1, $2
@@ -118,7 +118,9 @@ browseActions:
   drag: Glisser $1 sur $2
   press: Appuyer sur $1
   pressIn: Appuyer sur $1 dans $2
-  upload: Envoyer des fichiers avec $1
+  upload: Joindre $1
+  uploadFiles: Joindre $1 fichiers
+  uploadWith: Joindre des fichiers avec $1
   dialogAccept: Accepter la boîte de dialogue de la page
   dialogAnswer: Répondre $1 à la boîte de dialogue de la page
   dialogDismiss: Fermer la boîte de dialogue de la page
@@ -126,14 +128,31 @@ browseActions:
   dialogAutoDismiss: Fermer automatiquement les prochaines boîtes de dialogue de cet onglet
   dialogAutoOff: Ne plus répondre automatiquement aux boîtes de dialogue de cet onglet
   other: Utiliser l'outil browse $1
-  sensitive: À vérifier avant d'autoriser
+  on: Sur $1
+  inTab: Dans l'onglet de l'agent
+  warnings:
+    submit: Ce bouton semble envoyer le formulaire
+    unresolved: Élément introuvable sur la page
+    enter: Entrée peut envoyer un formulaire
+    upload: Le site reçoit ces fichiers
+    dialog: La page pose une question
+    unknown: Un outil de browse que le panneau ne connaît pas
   reasons:
-    submit: "Ce bouton semble envoyer le formulaire. L'envoi final vous revient : refusez, vérifiez la candidature dans l'onglet et envoyez-la vous-même."
+    submit: "L'envoi final vous revient : refusez, vérifiez la candidature dans l'onglet et envoyez-la vous-même."
     unresolved: Le panneau n'a pas trouvé cet élément dans ce que l'agent a vu de la page. Vérifiez l'onglet avant d'autoriser.
-    enter: Entrée peut envoyer un formulaire.
-    upload: Le site reçoit ces fichiers.
-    dialog: "La page pose une question avant de continuer : lisez-la dans l'onglet."
-    unknown: Le panneau ne connaît pas cet outil de browse.
+    enter: Dans un champ de formulaire, Entrée envoie souvent le formulaire.
+    upload: Vérifiez que ce sont bien les fichiers que vous voulez envoyer.
+    dialog: "Lisez la question dans l'onglet : y répondre peut confirmer une action."
+    unknown: Le panneau ne sait pas ce que fait cet outil.
+  seen: L'agent a vu cet élément dans la dernière capture de la page.
+  rule: Les règles de votre dossier vous demandent votre accord avant chaque clic, glisser, touche, envoi de fichier et réponse à une boîte de dialogue.
+  sources:
+    page: 'Sur la page : $1'
+    missing: 'Absent de la dernière capture de la page : $1'
+    keys: 'Touches : $1'
+    tool: 'Outil : $1'
+    rules: opencode.jsonc, dans votre dossier opentowork
+  why: Pourquoi ?
   allow: Autoriser
   refuse: Refuser
 markdown:

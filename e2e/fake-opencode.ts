@@ -340,6 +340,9 @@ export async function startFakeOpencode(): Promise<FakeOpencode> {
       await ask({ id: 'per_1', action: 'webfetch', resources: ['https://jobs.example/1'] })
     }
     if (text.includes('browse')) {
+      callTool('browse_navigate', { tab: '7', url: 'https://jobs.example/apply' }).succeed(
+        JSON.stringify({ url: 'https://jobs.example/apply', navigated: true, tab: '7' }),
+      )
       callTool('browse_snapshot', { tab: '7' }).succeed(FORM_SNAPSHOT)
       const input = { tab: '7', ref: text.includes('submit') ? 'e6' : 'e4' }
       const click = callTool('browse_click', input)

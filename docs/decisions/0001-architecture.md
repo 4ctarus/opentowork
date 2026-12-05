@@ -224,9 +224,11 @@ The panel answers every permission request (`permission.asked`) with `session.pe
     `navigate`, or a result that says `navigated` or `urlChanged`): refs stay the same while the element does, and a
     newer snapshot may be partial (`find`, `within`). In a `diff` snapshot, only the added lines count.
   - A target given by a selector or by coordinates, and a ref the panel does not find, are unresolved.
-  - The card (`src/components/browse-action-card.tsx`) names the action and its target ("Click “Next”"), shows the
-    target the way browse names it (`button "Next" (e4)`) and the site, and, for a sensitive action, why to check it.
-    On a submit-like button, "Refuse" is its main button. Other permission requests keep a plain card.
+  - The card (`src/components/browse-action-card.tsx`) is Lime's approval request: it names the action and its target
+    ("Click “Next”"), the site, and, for a sensitive action, what to check. "Why?" opens the reasons, each with what it
+    rests on: the target the way browse names it (`button "Next" (e4)`), the keys, the files, or the folder's rules.
+    "Allow" is the view's one lime button, "Refuse" stays quiet, as Lime has them. Other permission requests use the
+    same card.
 - **Three classes of action**:
 
   | Class     | Actions                                                                                                               | Configurable         |

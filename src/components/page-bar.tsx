@@ -21,6 +21,7 @@ function readErrorMessage(error: ReadTabError): string {
 export function PageBar({
   tab,
   analyzed,
+  asking,
   pending,
   error,
   serverUrl,
@@ -30,6 +31,8 @@ export function PageBar({
   tab: TabInfo
   /** Whether this posting was already analyzed. */
   analyzed: boolean
+  /** A request waits for the user's approval: its Approve is the view's lime action. */
+  asking: boolean
   pending: boolean
   /** The failure of the last analysis of this tab. */
   error: Error | null
@@ -52,7 +55,7 @@ export function PageBar({
         <Button
           size="sm"
           // The lime action of the view, until the posting is analyzed.
-          variant={analyzed ? 'outline' : 'primary'}
+          variant={analyzed || asking ? 'outline' : 'primary'}
           disabled={!webPage}
           pending={pending}
           onClick={onAnalyze}

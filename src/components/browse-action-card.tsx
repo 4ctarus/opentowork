@@ -1,18 +1,5 @@
 import { i18n } from '#i18n'
-import {
-  Cursor_1,
-  Globe,
-  Icon,
-  Keyboard,
-  type LimeIcon,
-  Move,
-  Popup,
-  Upload,
-  WarningFilled,
-} from '@/components/lime/icon'
-import { Badge } from '@/components/lime/ui/badge'
-import { Button } from '@/components/lime/ui/button'
-import { Card, CardFooter, CardHeader, CardTitle } from '@/components/lime/ui/card'
+import { type ApprovalReason, ApprovalRequest } from '@/components/lime/ai/approval-request'
 import {
   type BrowseAction,
   type BrowseRequest,
@@ -20,7 +7,6 @@ import {
   type Target,
   targetText,
 } from '@/lib/browse/actions'
-import { cn } from '@/lib/utils'
 
 /** A target in a sentence: the element's name when it has one. */
 function targetLabel(target: Target): string {
@@ -58,6 +44,18 @@ function autoDialogs(auto: 'accept' | 'dismiss' | 'off'): string {
   }
 }
 
+function fileName(path: string): string {
+  return path.split(/[\\/]/).pop() || path
+}
+
+function uploadTitle(action: Extract<BrowseAction, { tool: 'upload' }>): string {
+  const [only, ...more] = action.files
+  if (only === undefined) return i18n.t('browseActions.uploadWith', [targetLabel(action.target)])
+  return more.length === 0
+    ? i18n.t('browseActions.upload', [i18n.t('browseActions.quoted', [fileName(only)])])
+    : i18n.t('browseActions.uploadFiles', [String(action.files.length)])
+}
+
 function actionTitle(action: BrowseAction): string {
   switch (action.tool) {
     case 'click':
@@ -75,7 +73,7 @@ function actionTitle(action: BrowseAction): string {
         : i18n.t('browseActions.pressIn', [keys, targetLabel(action.target)])
     }
     case 'upload':
-      return i18n.t('browseActions.upload', [targetLabel(action.target)])
+      return uploadTitle(action)
     case 'dialog':
       return (
         dialogTitle(action) ??
@@ -86,32 +84,40 @@ function actionTitle(action: BrowseAction): string {
   }
 }
 
-/** What the title leaves out: the elements as browse names them, the files, how later dialogs are answered. */
-function actionDetails(action: BrowseAction): string[] {
+function targets(action: BrowseAction): Target[] {
   switch (action.tool) {
     case 'click':
     case 'hover':
     case 'press':
-      return [targetText(action.target) ?? []].flat()
-    case 'drag':
-      return [action.from, action.to].flatMap((target) => targetText(target) ?? [])
     case 'upload':
-      return [...action.files, targetText(action.target) ?? []].flat()
+      return [action.target]
+    case 'drag':
+      return [action.from, action.to]
     case 'dialog':
-      return action.answer && action.auto ? [autoDialogs(action.auto)] : []
     case 'other':
       return []
   }
 }
 
-const ACTION_ICONS: Record<BrowseAction['tool'], LimeIcon> = {
-  click: Cursor_1,
-  hover: Cursor_1,
-  drag: Move,
-  press: Keyboard,
-  upload: Upload,
-  dialog: Popup,
-  other: Globe,
+function toolName(action: BrowseAction): string {
+  return `browse_${action.tool === 'other' ? action.name : action.tool}`
+}
+
+function warningText(reason: SensitiveReason): string {
+  switch (reason) {
+    case 'submit':
+      return i18n.t('browseActions.warnings.submit')
+    case 'unresolved':
+      return i18n.t('browseActions.warnings.unresolved')
+    case 'enter':
+      return i18n.t('browseActions.warnings.enter')
+    case 'upload':
+      return i18n.t('browseActions.warnings.upload')
+    case 'dialog':
+      return i18n.t('browseActions.warnings.dialog')
+    case 'unknown':
+      return i18n.t('browseActions.warnings.unknown')
+  }
 }
 
 function reasonText(reason: SensitiveReason): string {
@@ -131,6 +137,42 @@ function reasonText(reason: SensitiveReason): string {
   }
 }
 
+/** What a reason rests on: the element as browse names it, the keys, the files, or else the tool. */
+function reasonSource(reason: SensitiveReason, action: BrowseAction, elements: string): string {
+  const tool = i18n.t('browseActions.sources.tool', [toolName(action)])
+  switch (reason) {
+    case 'submit':
+      return i18n.t('browseActions.sources.page', [elements])
+    case 'unresolved':
+      return elements ? i18n.t('browseActions.sources.missing', [elements]) : tool
+    case 'enter':
+      return action.tool === 'press'
+        ? i18n.t('browseActions.sources.keys', [action.keys.join(', ')])
+        : tool
+    case 'upload':
+      return action.tool === 'upload' && action.files.length > 0 ? action.files.join(', ') : tool
+    case 'dialog':
+    case 'unknown':
+      return tool
+  }
+}
+
+/** Behind "Why?": the reasons to check it, each with what it rests on, the element the agent saw, or the rule that asks. */
+function whyReasons({ action, reasons }: BrowseRequest): ApprovalReason[] {
+  const elements = targets(action)
+    .flatMap((target) => targetText(target) ?? [])
+    .join(', ')
+  const why = reasons.map((reason) => ({
+    text: reasonText(reason),
+    source: reasonSource(reason, action, elements),
+  }))
+  if (elements && !reasons.some((reason) => reason === 'submit' || reason === 'unresolved'))
+    why.push({ text: i18n.t('browseActions.seen'), source: elements })
+  if (reasons.length === 0)
+    why.push({ text: i18n.t('browseActions.rule'), source: i18n.t('browseActions.sources.rules') })
+  return why
+}
+
 function host(url: string): string {
   try {
     return new URL(url).host || url
@@ -140,8 +182,8 @@ function host(url: string): string {
 }
 
 /**
- * An action the agent asks to take in the browser (decision 0001): what it acts on, as the agent's snapshot of the tab
- * shows it, and why to check it when it is sensitive.
+ * An action the agent asks to take in the browser (decision 0001), as Lime's approval request: what it does, on which
+ * site, what to check when it is sensitive, and behind "Why?" the element as the agent's snapshot of the tab shows it.
  */
 export function BrowseActionCard({
   request,
@@ -149,68 +191,26 @@ export function BrowseActionCard({
   onReply,
 }: {
   request: BrowseRequest
-  /** The answer is on its way. */
-  pending: boolean
+  /** The answer on its way. */
+  pending?: 'approve' | 'decline'
   onReply: (decision: 'once' | 'reject') => void
 }) {
-  const { action, url, reasons } = request
-  const title = actionTitle(action)
-  const details = [...new Set(actionDetails(action))]
-  const sensitive = reasons.length > 0
-  // The final submission is the user's: refusing is the answer the card recommends.
-  const refuseFirst = reasons.includes('submit')
+  const { url, reasons } = request
+  const [first] = reasons
   return (
-    <section aria-label={i18n.t('browseActions.label')}>
-      <Card variant="outline" className={cn('gap-3 p-4', sensitive && 'border-warn')}>
-        <CardHeader>
-          <span className="flex items-center gap-2 text-xs text-fg-2">
-            <Icon icon={ACTION_ICONS[action.tool]} />
-            {i18n.t('browseActions.label')}
-            {url && (
-              <span className="truncate" title={url}>
-                · {host(url)}
-              </span>
-            )}
-          </span>
-          <CardTitle className="text-base">{title}</CardTitle>
-          {details.length > 0 && (
-            <ul className="font-mono text-xs break-all text-fg-2">
-              {details.map((detail) => (
-                <li key={detail}>{detail}</li>
-              ))}
-            </ul>
-          )}
-        </CardHeader>
-        {sensitive && (
-          <div className="flex flex-col gap-2 text-sm">
-            <Badge variant="warn">
-              <Icon icon={WarningFilled} />
-              {i18n.t('browseActions.sensitive')}
-            </Badge>
-            {reasons.map((reason) => (
-              <p key={reason}>{reasonText(reason)}</p>
-            ))}
-          </div>
-        )}
-        <CardFooter className="flex-wrap">
-          <Button
-            size="sm"
-            variant={refuseFirst ? 'outline' : 'solid'}
-            disabled={pending}
-            onClick={() => onReply('once')}
-          >
-            {i18n.t('browseActions.allow')}
-          </Button>
-          <Button
-            size="sm"
-            variant={refuseFirst ? 'solid' : 'outline'}
-            disabled={pending}
-            onClick={() => onReply('reject')}
-          >
-            {i18n.t('browseActions.refuse')}
-          </Button>
-        </CardFooter>
-      </Card>
-    </section>
+    <ApprovalRequest
+      title={actionTitle(request.action)}
+      reason={url ? i18n.t('browseActions.on', [host(url)]) : i18n.t('browseActions.inTab')}
+      warning={first && warningText(first)}
+      reasons={whyReasons(request)}
+      pending={pending}
+      onApprove={() => onReply('once')}
+      onDecline={() => onReply('reject')}
+      labels={{
+        approve: i18n.t('browseActions.allow'),
+        decline: i18n.t('browseActions.refuse'),
+        why: i18n.t('browseActions.why'),
+      }}
+    />
   )
 }
