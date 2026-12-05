@@ -17,7 +17,12 @@ export const test = base.extend<{ context: BrowserContext; extensionId: string; 
         locale: 'en-US',
         // The width of a side panel.
         viewport: { width: 400, height: 800 },
-        args: [`--disable-extensions-except=${extensionPath}`, `--load-extension=${extensionPath}`],
+        args: [
+          `--disable-extensions-except=${extensionPath}`,
+          `--load-extension=${extensionPath}`,
+          // Chromium's interface, and so the panel's strings, follow the system's language whatever the locale.
+          '--lang=en-US',
+        ],
       })
       await use(context)
       await context.close()
