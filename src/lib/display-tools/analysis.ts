@@ -29,6 +29,13 @@ export const CATEGORY_WEIGHTS: Record<CriterionCategory, number> = {
   education: 5,
 }
 
+/**
+ * What makes a criterion a deal-breaker (decision 0001). The tool's schema and the analyze command both quote it, so
+ * the model reads one definition and the deal-breaker badge does not depend on the model.
+ */
+export const DEAL_BREAKER_RULE =
+  'A criterion is a deal-breaker only when the user’s criteria file names it as one, or when it is a legal requirement such as a work permit. A requirement the posting calls mandatory is not a deal-breaker for that alone.'
+
 const STATUS_VALUES: Record<Exclude<CriterionStatus, 'unknown'>, number> = {
   met: 1,
   partial: 0.5,
@@ -53,11 +60,7 @@ export const criterionSchema = z.object({
       'What in the CV or the criteria supports the status, quoted or summarized. Empty when the status is unknown.',
     ),
   quote: z.string().min(1).describe('The words of the posting the requirement comes from.'),
-  dealBreaker: z
-    .boolean()
-    .describe(
-      'True for one of the user’s deal-breakers, or a legal requirement such as a work permit.',
-    ),
+  dealBreaker: z.boolean().describe(`True for a deal-breaker. ${DEAL_BREAKER_RULE}`),
 })
 
 export type Criterion = z.infer<typeof criterionSchema>
