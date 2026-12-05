@@ -1,4 +1,11 @@
-@import 'tailwindcss';
+/*
+ * Tailwind's theme and preflight, in their layers. Its utilities come from Lime's styles.css, unlayered and after
+ * Lime's base rules, as Lime has them: in a layer, they would lose to those rules, and `focus-visible:outline-none`
+ * would not remove Lime's focus ring.
+ */
+@layer theme, base, components, utilities;
+@import 'tailwindcss/theme.css' layer(theme);
+@import 'tailwindcss/preflight.css' layer(base);
 @import '@fontsource-variable/hanken-grotesk';
 /* Lime (https://design.how/systems/lime, MIT), copied from commit 1ce5304. */
 @import './lime/tokens.css';

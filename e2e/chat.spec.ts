@@ -59,6 +59,9 @@ test.describe('chat with a stand-in opencode', () => {
     const plugin = opencode.files.get('/home/someone/opentowork/.opencode/plugins/opentowork.js')
     expect(plugin).toContain('show_analysis')
 
+    // The composer shows focus on its border: the field inside draws no ring of its own.
+    await page.getByLabel('Message').click()
+    await expect(page.getByLabel('Message')).toHaveCSS('outline-style', 'none')
     await page.getByLabel('Message').fill('Evaluate this posting')
     await page.getByLabel('Message').press('Enter')
     await expect(page.getByLabel('Message')).toHaveValue('')
