@@ -142,11 +142,11 @@ export function snapshotElements(text: string, changesOnly = false): Map<string,
 
 type ToolPart = Extract<ChatPart, { type: 'tool' }>
 
-function isObject(value: unknown): value is Record<string, unknown> {
+export function isObject(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
 }
 
-function outputJson(part: ToolPart): Record<string, unknown> | undefined {
+export function outputJson(part: ToolPart): Record<string, unknown> | undefined {
   if (!part.output?.trimStart().startsWith('{')) return undefined
   try {
     const value: unknown = JSON.parse(part.output)
@@ -161,12 +161,12 @@ function tabId(value: unknown): string | undefined {
 }
 
 /** The tab a browse call acted in: from its input, or from its result for the call that opened the tab. */
-function tabOf(part: ToolPart): string | undefined {
+export function tabOf(part: ToolPart): string | undefined {
   return tabId(isObject(part.input) ? part.input.tab : undefined) ?? tabId(outputJson(part)?.tab)
 }
 
 /** The browse calls of the chat that completed, newest first. */
-function browseCalls(messages: readonly ChatMessage[]): ToolPart[] {
+export function browseCalls(messages: readonly ChatMessage[]): ToolPart[] {
   return messages
     .flatMap((message) => message.parts)
     .filter(
@@ -203,7 +203,7 @@ function findElement(calls: readonly ToolPart[], tab: string | undefined, ref: s
 }
 
 /** The page the tab last showed: the `url` of browse's newest result for the tab. */
-function urlOf(calls: readonly ToolPart[], tab: string | undefined): string | undefined {
+export function urlOf(calls: readonly ToolPart[], tab: string | undefined): string | undefined {
   if (tab === undefined) return undefined
   for (const call of calls) {
     const url = tabOf(call) === tab ? outputJson(call)?.url : undefined
@@ -342,5 +342,14 @@ export function targetText(target: Target): string | undefined {
       return `${target.x}, ${target.y}`
     case 'none':
       return undefined
+  }
+}
+
+/** The site of a page, for a line of text: `jobs.example`. */
+export function hostOf(url: string): string {
+  try {
+    return new URL(url).host || url
+  } catch {
+    return url
   }
 }

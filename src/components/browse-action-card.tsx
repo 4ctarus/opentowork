@@ -5,6 +5,7 @@ import {
   type BrowseRequest,
   type SensitiveReason,
   type Target,
+  hostOf,
   targetText,
 } from '@/lib/browse/actions'
 
@@ -173,14 +174,6 @@ function whyReasons({ action, reasons }: BrowseRequest): ApprovalReason[] {
   return why
 }
 
-function host(url: string): string {
-  try {
-    return new URL(url).host || url
-  } catch {
-    return url
-  }
-}
-
 /**
  * An action the agent asks to take in the browser (decision 0001), as Lime's approval request: what it does, on which
  * site, what to check when it is sensitive, and behind "Why?" the element as the agent's snapshot of the tab shows it.
@@ -200,7 +193,7 @@ export function BrowseActionCard({
   return (
     <ApprovalRequest
       title={actionTitle(request.action)}
-      reason={url ? i18n.t('browseActions.on', [host(url)]) : i18n.t('browseActions.inTab')}
+      reason={url ? i18n.t('browseActions.on', [hostOf(url)]) : i18n.t('browseActions.inTab')}
       warning={first && warningText(first)}
       reasons={whyReasons(request)}
       pending={pending}

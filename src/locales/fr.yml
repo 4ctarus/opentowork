@@ -102,6 +102,17 @@ tools:
   requestFile: Demande de fichier
   showBaseCv: CV de base
   showCvReview: Revue du CV
+handoff:
+  title: À vous de jouer dans l'onglet
+  waiting: L'agent attend que vous cliquiez sur « Continue » dans l'onglet
+  show: Afficher l'onglet
+  steps:
+    waiting: En attente de vous dans l'onglet
+    continued: Vous avez continué dans l'onglet
+    timeout: Le passage de main a expiré
+    closed: L'onglet a été fermé
+    cancelled: Le passage de main a été annulé
+    failed: Impossible de vous passer la main
 permissions:
   title: Utiliser « $1 »
   reason: Les règles de votre dossier vous demandent votre accord

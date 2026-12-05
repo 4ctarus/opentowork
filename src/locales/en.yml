@@ -102,6 +102,17 @@ tools:
   requestFile: File request
   showBaseCv: Base CV
   showCvReview: CV review
+handoff:
+  title: Your turn in the tab
+  waiting: The agent waits until you click Continue in the tab
+  show: Show the tab
+  steps:
+    waiting: Waiting for you in the tab
+    continued: You continued in the tab
+    timeout: The handoff timed out
+    closed: The tab was closed
+    cancelled: The handoff was cancelled
+    failed: Could not hand over to you
 permissions:
   title: Use “$1”
   reason: Your folder's rules ask you first

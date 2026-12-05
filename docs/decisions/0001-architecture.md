@@ -252,6 +252,11 @@ The panel answers every permission request (`permission.asked`) with `session.pe
 - **While the panel is closed**, requests wait. Nothing is approved without the panel.
 - **The final submission is always the user's.** The agent ends with a `handoff` ("Review and submit your
   application") and never clicks the submit button. This rule is not configurable.
+- **A handoff shows in the panel too** (`src/components/handoff-card.tsx`): while it runs, a card gives what the
+  agent asks, the site, and that it waits for Continue on browse's card in the tab. browse opens its tabs in the
+  background and its numeric tab ids are the browser's: "Show the tab" brings that tab and its window to the front,
+  and shows only when the tab is in this browser. Once it ends, the step says how: continued, timed out, tab closed or
+  cancelled.
 - **Limit**: the submit-like list is a heuristic. A submit button with an unusual label ("Continue" on the last step)
   counts as minor. That is why the automatic approval stays an explicit choice, off by default, and why the agent's
   instructions forbid the final click. Likewise, `type` can type a line break, which sends some forms as Enter does;

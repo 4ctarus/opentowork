@@ -16,6 +16,8 @@ export type FakeOpencode = {
   requests: { method: string; path: string; origin: string | undefined }[]
   /** Makes every token issued so far invalid, as revoking the pairing does. */
   revokeTokens: () => void
+  /** Ends the handoff that waits on the user, as browse does when they click Continue (`continued`) or close the tab. */
+  finishHandoff: (outcome?: string) => void
   close: () => Promise<void>
 }
 
@@ -211,6 +213,7 @@ export async function startFakeOpencode(): Promise<FakeOpencode> {
   const sessions = new Map<string, Session>()
   const streams = new Set<{ response: ServerResponse; types: string[] }>()
   let loadsWorkspace = true
+  let endHandoff: ((outcome: string) => void) | undefined
 
   function emit(type: string, data: Record<string, unknown>, directory?: string) {
     const event = {
@@ -249,7 +252,8 @@ export async function startFakeOpencode(): Promise<FakeOpencode> {
    * The stand-in agent. It reasons, writes, then calls the display tool, as opencode streams it. A prompt containing
    * "slowly" keeps writing until it is interrupted; one containing "permission" first asks to fetch a page; one
    * containing "browse" first takes a snapshot of a form with browse, then asks to click its "Next" button, or its
-   * "Submit application" button when the prompt also contains "submit".
+   * "Submit application" button when the prompt also contains "submit". One containing "hand off" asks the user to act
+   * in a tab, the one of "tab <id>" in the prompt, and waits until `finishHandoff`.
    */
   async function runTurn(session: Session, text: string, reply: Reply = analysisReply(ANALYSIS)) {
     const sessionID = session.id
@@ -359,6 +363,23 @@ export async function startFakeOpencode(): Promise<FakeOpencode> {
         click.succeed(
           JSON.stringify({ clicked: `(${input.ref})`, url: 'https://jobs.example/apply' }),
         )
+    }
+
+    if (text.includes('hand off')) {
+      const tab = /tab (\d+)/.exec(text)?.[1] ?? '7'
+      callTool('browse_navigate', { tab, url: 'https://jobs.example/apply' }).succeed(
+        JSON.stringify({ url: 'https://jobs.example/apply', navigated: true, tab: Number(tab) }),
+      )
+      const handoff = callTool('browse_handoff', {
+        tab,
+        message: 'Check the form, click “Submit application”, then Continue.',
+        timeoutSeconds: 600,
+      })
+      const outcome = await new Promise<string>((resolve) => {
+        endHandoff = resolve
+      })
+      endHandoff = undefined
+      handoff.succeed(JSON.stringify({ outcome, tab: Number(tab) }))
     }
 
     emit('session.text.started', { ...ids, ordinal: 0 }, at)
@@ -721,6 +742,7 @@ export async function startFakeOpencode(): Promise<FakeOpencode> {
       loadsWorkspace = loads
     },
     revokeTokens: () => tokens.clear(),
+    finishHandoff: (outcome = 'continued') => endHandoff?.(outcome),
     close: () => {
       for (const stream of streams) stream.response.end()
       server.closeAllConnections()

@@ -164,6 +164,33 @@ test.describe('chat with a stand-in opencode', () => {
     await card.getByRole('button', { name: 'Why?' }).click()
     await expect(card.getByText('button "Next" (e4)')).toBeVisible()
   })
+
+  test('shows what the agent waits for in a tab, and brings that tab to the front', async ({
+    page,
+  }) => {
+    // browse opens its tabs in the background.
+    const tabId = await page.evaluate(async () => (await chrome.tabs.create({ active: false })).id)
+    expect(tabId).toBeDefined()
+    await page.getByLabel('Message').fill(`Fill in the form, then hand off tab ${tabId}`)
+    await page.getByRole('button', { name: 'Send' }).click()
+    const card = page.getByRole('group', { name: 'Your turn in the tab' })
+    await expect(
+      card.getByText('Check the form, click “Submit application”, then Continue.'),
+    ).toBeVisible()
+    await expect(card.getByText('On jobs.example')).toBeVisible()
+    await expect(
+      card.getByText('The agent waits until you click Continue in the tab'),
+    ).toBeVisible()
+    await expect(page.getByText('Waiting for you in the tab')).toBeVisible()
+    await expect(page.getByText('Working…')).toHaveCount(0)
+    await card.getByRole('button', { name: 'Show the tab' }).click()
+    await expect
+      .poll(() => page.evaluate(async (id) => (await chrome.tabs.get(id)).active, tabId as number))
+      .toBe(true)
+    opencode.finishHandoff()
+    await expect(card).toHaveCount(0)
+    await expect(page.getByText('You continued in the tab')).toBeVisible()
+  })
 })
 
 test.describe('analyzing the posting in the active tab, with a stand-in opencode', () => {

@@ -21,6 +21,7 @@ import { BrowseActionCard } from '@/components/browse-action-card'
 import { ConnectionError } from '@/components/connection-error'
 import { BaseCvCard, RequestFileCard } from '@/components/cv-cards'
 import { CvReviewCard } from '@/components/cv-review-card'
+import { HandoffCard, handoffStep } from '@/components/handoff-card'
 import { commandLabel, displayToolLabel } from '@/components/labels'
 import { ApprovalRequest } from '@/components/lime/ai/approval-request'
 import { ChatInput } from '@/components/lime/ai/chat-input'
@@ -36,6 +37,7 @@ import {
 import { Markdown } from '@/components/markdown'
 import { Notice } from '@/components/notice'
 import { type BrowseRequest, browseRequest } from '@/lib/browse/actions'
+import { isHandoff, waitingHandoffs } from '@/lib/browse/handoff'
 import { actionLogEntry, actionsPath, appendActionLog } from '@/lib/browse/log'
 import type { ChatsAction } from '@/lib/chat/chats'
 import { commandOfChatMessage } from '@/lib/chat/commands'
@@ -64,6 +66,17 @@ function ToolPart({
   answered: boolean
   cv: CvActions
 }) {
+  if (isHandoff(part)) {
+    const step = handoffStep(part)
+    return (
+      <ToolCall
+        status={step.status}
+        label={step.label}
+        statusLabel={toolStatusLabel(step.status)}
+        detail={part.error}
+      />
+    )
+  }
   const display = findDisplayTool(part.name)
   if (part.state === 'completed') {
     if (display === 'show_analysis') {
@@ -346,6 +359,10 @@ export function ChatView({
     message.parts.some((part) => part.type !== 'tool' && part.streaming),
   )
   const error = send.error ?? stop.error ?? reply.error ?? history.error
+  const requests = chat?.permissions.filter((request) => !replied.has(request.id)) ?? []
+  // A handoff of a chat that stopped waits on nothing.
+  const handoffs = running ? waitingHandoffs(messages) : []
+  const waiting = requests.length > 0 || handoffs.length > 0
 
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-3">
@@ -368,7 +385,7 @@ export function ChatView({
               />
             ))
           )}
-          {running && !streaming && (
+          {running && !streaming && !waiting && (
             <p className="flex items-center gap-2 text-sm text-fg-2">
               <Spinner />
               {i18n.t('chat.working')}
@@ -382,34 +399,35 @@ export function ChatView({
               <p>{i18n.t('chat.failed', [chat.outcome.message])}</p>
             </Notice>
           )}
-          {chat?.permissions
-            .filter((request) => !replied.has(request.id))
-            .map((request) => {
-              const browse = browseRequest(request, messages)
-              const pending =
-                reply.isPending && reply.variables.request.id === request.id
-                  ? reply.variables.decision === 'once'
-                    ? 'approve'
-                    : 'decline'
-                  : undefined
-              const onReply = (decision: 'once' | 'reject') =>
-                reply.mutate({ request, decision, browse })
-              return browse ? (
-                <BrowseActionCard
-                  key={request.id}
-                  request={browse}
-                  pending={pending}
-                  onReply={onReply}
-                />
-              ) : (
-                <PermissionCard
-                  key={request.id}
-                  request={request}
-                  pending={pending}
-                  onReply={onReply}
-                />
-              )
-            })}
+          {requests.map((request) => {
+            const browse = browseRequest(request, messages)
+            const pending =
+              reply.isPending && reply.variables.request.id === request.id
+                ? reply.variables.decision === 'once'
+                  ? 'approve'
+                  : 'decline'
+                : undefined
+            const onReply = (decision: 'once' | 'reject') =>
+              reply.mutate({ request, decision, browse })
+            return browse ? (
+              <BrowseActionCard
+                key={request.id}
+                request={browse}
+                pending={pending}
+                onReply={onReply}
+              />
+            ) : (
+              <PermissionCard
+                key={request.id}
+                request={request}
+                pending={pending}
+                onReply={onReply}
+              />
+            )
+          })}
+          {handoffs.map((handoff) => (
+            <HandoffCard key={handoff.id} handoff={handoff} />
+          ))}
         </ConversationContent>
         <ConversationScrollButton />
       </Conversation>

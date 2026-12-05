@@ -22,6 +22,7 @@ import {
   saveApplication,
   writePosting,
 } from '@/lib/applications'
+import { waitsOnUser } from '@/lib/browse/handoff'
 import { forgetSession, useConversations } from '@/lib/chat/use-conversations'
 import { CvFileError } from '@/lib/cv/extract'
 import { useCvActions } from '@/lib/cv/use-cv-actions'
@@ -217,7 +218,7 @@ export function JobSearch({
             <PageBar
               tab={tab}
               analyzed={tabApplication !== undefined}
-              asking={(chat?.permissions.length ?? 0) > 0}
+              waiting={waitsOnUser(chat)}
               pending={analyze.isPending}
               error={analyze.variables === tab.id ? analyze.error : null}
               serverUrl={connection.serverUrl}
