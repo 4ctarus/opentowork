@@ -1,12 +1,12 @@
 import { diffWords } from 'diff'
-import { CheckIcon, ChevronLeftIcon, XIcon } from 'lucide-react'
 import { useState } from 'react'
 
 import { i18n } from '#i18n'
-import type { CvActions } from '@/components/cv-cards'
-import { Badge } from '@/components/ui/badge'
-import { Button } from '@/components/ui/button'
-import { Card, CardContent, CardFooter, CardHeader, CardTitle } from '@/components/ui/card'
+import { Checkmark, ChevronLeft, Close, Icon } from '@/components/lime/icon'
+import { Badge } from '@/components/lime/ui/badge'
+import { Button } from '@/components/lime/ui/button'
+import { Card, CardContent, CardFooter, CardHeader, CardTitle } from '@/components/lime/ui/card'
+import type { CvActions } from '@/lib/cv/use-cv-actions'
 import type { CvChange, CvReview, ReviewCategory, ReviewDecision } from '@/lib/display-tools/review'
 
 function categoryLabel(category: ReviewCategory): string {
@@ -33,17 +33,14 @@ function categoryLabel(category: ReviewCategory): string {
 /** The words a change removes and adds. */
 function ChangeDiff({ change }: { change: CvChange }) {
   return (
-    <p className="rounded-lg border p-3 whitespace-pre-wrap" data-testid="review-diff">
+    <p className="rounded-field bg-page p-4 text-sm whitespace-pre-wrap" data-testid="review-diff">
       {diffWords(change.before, change.after).map((part, index) =>
         part.removed ? (
-          <del key={index} className="bg-destructive/10 text-destructive">
+          <del key={index} className="bg-danger-tint text-danger-text">
             {part.value}
           </del>
         ) : part.added ? (
-          <ins
-            key={index}
-            className="bg-green-500/15 text-green-700 no-underline dark:text-green-400"
-          >
+          <ins key={index} className="bg-success-tint text-success-text no-underline">
             {part.value}
           </ins>
         ) : (
@@ -84,16 +81,16 @@ export function CvReviewCard({
 
   return (
     <section aria-label={i18n.t('review.label')}>
-      <Card size="sm">
+      <Card>
         <CardHeader>
           <CardTitle>{i18n.t('review.title')}</CardTitle>
         </CardHeader>
-        <CardContent className="flex flex-col gap-3">
-          <p>{review.summary}</p>
+        <CardContent>
+          <p className="text-sm">{review.summary}</p>
           {!answered && review.questions.length > 0 && (
             <div>
-              <p className="font-medium">{i18n.t('review.questions')}</p>
-              <ul className="list-disc pl-4 text-muted-foreground">
+              <p className="text-sm font-medium">{i18n.t('review.questions')}</p>
+              <ul className="list-disc ps-4 text-sm text-fg-2">
                 {review.questions.map((question) => (
                   <li key={question}>{question}</li>
                 ))}
@@ -101,22 +98,24 @@ export function CvReviewCard({
             </div>
           )}
           {answered || applied ? (
-            <p className="text-muted-foreground">{i18n.t('review.finished')}</p>
+            <p className="text-sm text-fg-2">{i18n.t('review.finished')}</p>
           ) : change ? (
             <div className="flex flex-col gap-2">
               <div className="flex flex-wrap items-center gap-2">
-                <span className="text-xs text-muted-foreground">
+                <span className="text-sm text-fg-2">
                   {i18n.t('review.position', [String(index + 1), String(total)])}
                 </span>
-                <Badge variant="secondary">{categoryLabel(change.category)}</Badge>
-                <span className="truncate text-xs text-muted-foreground">{change.section}</span>
+                <Badge>{categoryLabel(change.category)}</Badge>
+                <span className="truncate text-sm text-fg-2">{change.section}</span>
               </div>
               <ChangeDiff change={change} />
-              <p className="text-muted-foreground">{change.reason}</p>
+              <p className="text-sm text-fg-2">{change.reason}</p>
             </div>
           ) : (
             total > 0 && (
-              <p>{i18n.t('review.decided', [String(accepted), String(total - accepted)])}</p>
+              <p className="text-sm">
+                {i18n.t('review.decided', [String(accepted), String(total - accepted)])}
+              </p>
             )
           )}
         </CardContent>
@@ -130,23 +129,24 @@ export function CvReviewCard({
                 title={i18n.t('review.previous')}
                 onClick={() => setIndex(index - 1)}
               >
-                <ChevronLeftIcon />
+                <Icon icon={ChevronLeft} />
               </Button>
             )}
             {change ? (
               <>
-                <Button size="sm" onClick={() => decide('accepted')}>
-                  <CheckIcon />
+                <Button size="sm" variant="solid" onClick={() => decide('accepted')}>
+                  <Icon icon={Checkmark} />
                   {i18n.t('review.accept')}
                 </Button>
                 <Button size="sm" variant="outline" onClick={() => decide('rejected')}>
-                  <XIcon />
+                  <Icon icon={Close} />
                   {i18n.t('review.reject')}
                 </Button>
               </>
             ) : (
               <Button
                 size="sm"
+                variant="solid"
                 disabled={cv.busy}
                 onClick={() => {
                   setApplied(true)
@@ -154,7 +154,7 @@ export function CvReviewCard({
                   cv.onApplyReview(review.changes, decisions).catch(() => setApplied(false))
                 }}
               >
-                <CheckIcon />
+                <Icon icon={Checkmark} />
                 {accepted > 0
                   ? i18n.t('review.apply', [String(accepted)])
                   : i18n.t('review.finish')}

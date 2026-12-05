@@ -1,9 +1,15 @@
-import { CheckIcon, CircleDashedIcon, CircleHelpIcon, CircleSlashIcon, XIcon } from 'lucide-react'
 import type { ReactNode } from 'react'
 
 import { i18n } from '#i18n'
-import { Badge } from '@/components/ui/badge'
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
+import { CheckmarkFilled, CircleDash, Help, Icon, Misuse } from '@/components/lime/icon'
+import { Badge, type BadgeProps } from '@/components/lime/ui/badge'
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from '@/components/lime/ui/card'
 import {
   type Analysis,
   CRITERION_CATEGORIES,
@@ -56,18 +62,24 @@ function recommendationLabel(recommendation: Recommendation): string {
 }
 
 const statusIcons: Record<CriterionStatus, ReactNode> = {
-  met: <CheckIcon className="size-4 text-green-600" />,
-  partial: <CircleDashedIcon className="size-4 text-amber-600" />,
-  missing: <XIcon className="size-4 text-red-600" />,
-  unknown: <CircleHelpIcon className="size-4 text-muted-foreground" />,
+  met: <Icon icon={CheckmarkFilled} className="text-success-text" />,
+  partial: <Icon icon={CircleDash} className="text-warn-text" />,
+  missing: <Icon icon={Misuse} className="text-danger-text" />,
+  unknown: <Icon icon={Help} className="text-fg-3" />,
+}
+
+const recommendationBadges: Record<Recommendation, BadgeProps['variant']> = {
+  apply: 'success',
+  apply_with_caveats: 'warn',
+  skip: 'neutral',
 }
 
 function List({ title, items }: { title: string; items: string[] }) {
   if (items.length === 0) return null
   return (
     <section className="flex flex-col gap-1">
-      <h4 className="font-medium">{title}</h4>
-      <ul className="list-disc pl-5 text-muted-foreground">
+      <h4 className="text-sm font-semibold">{title}</h4>
+      <ul className="list-disc ps-5 text-sm text-fg-2">
         {items.map((item, index) => (
           <li key={index}>{item}</li>
         ))}
@@ -83,35 +95,35 @@ export function AnalysisCard({ analysis }: { analysis: Analysis }) {
 
   return (
     <section aria-label={i18n.t('analysis.label', [job.title])}>
-      <Card size="sm">
-        <CardHeader className="flex items-start justify-between gap-4">
+      <Card>
+        <CardHeader className="flex-row items-start justify-between gap-4">
           <div className="flex min-w-0 flex-col gap-1">
             <CardTitle>{job.title}</CardTitle>
             {job.company && <CardDescription>{job.company}</CardDescription>}
           </div>
           <div className="flex shrink-0 flex-col items-end">
-            <span className="text-2xl font-semibold tabular-nums" data-testid="match-score">
+            <span
+              className="text-3xl leading-tight font-semibold tabular-nums"
+              data-testid="match-score"
+            >
               {score.percent === null ? '–' : `${score.percent}%`}
             </span>
-            <span className="text-xs text-muted-foreground">{i18n.t('analysis.match')}</span>
+            <span className="text-sm text-fg-2">{i18n.t('analysis.match')}</span>
           </div>
         </CardHeader>
         <CardContent className="flex flex-col gap-4">
           <div className="flex flex-wrap gap-2">
-            <Badge variant={analysis.recommendation === 'skip' ? 'outline' : 'secondary'}>
+            <Badge variant={recommendationBadges[analysis.recommendation]}>
               {recommendationLabel(analysis.recommendation)}
             </Badge>
             {score.dealBreakers.length > 0 && (
-              <Badge variant="destructive">
-                <CircleSlashIcon />
-                {i18n.t('analysis.dealBreaker')}
-              </Badge>
+              <Badge variant="danger">{i18n.t('analysis.dealBreaker')}</Badge>
             )}
           </div>
-          <p>{analysis.summary}</p>
+          <p className="text-sm">{analysis.summary}</p>
 
           <section className="flex flex-col gap-3">
-            <h4 className="font-medium">{i18n.t('analysis.criteria')}</h4>
+            <h4 className="text-base font-semibold">{i18n.t('analysis.criteria')}</h4>
             {CRITERION_CATEGORIES.map((category) => {
               const criteria = analysis.criteria.filter(
                 (criterion) => criterion.category === category,
@@ -119,10 +131,8 @@ export function AnalysisCard({ analysis }: { analysis: Analysis }) {
               if (criteria.length === 0) return null
               return (
                 <div key={category} className="flex flex-col gap-2">
-                  <h5 className="text-xs font-medium tracking-wide text-muted-foreground uppercase">
-                    {categoryLabel(category)}
-                  </h5>
-                  <ul className="flex flex-col gap-2">
+                  <h5 className="text-sm font-semibold">{categoryLabel(category)}</h5>
+                  <ul className="flex flex-col gap-2 text-sm">
                     {criteria.map((criterion, index) => (
                       <li key={index} className="flex gap-2">
                         <span className="mt-0.5 shrink-0" title={statusLabel(criterion.status)}>
@@ -133,14 +143,14 @@ export function AnalysisCard({ analysis }: { analysis: Analysis }) {
                           <span className={cn(criterion.dealBreaker && 'font-medium')}>
                             {criterion.requirement}
                             {criterion.dealBreaker && (
-                              <span className="text-muted-foreground">
+                              <span className="font-normal text-fg-2">
                                 {' '}
                                 · {i18n.t('analysis.dealBreakerCriterion')}
                               </span>
                             )}
                           </span>
                           {criterion.evidence && (
-                            <span className="text-muted-foreground">{criterion.evidence}</span>
+                            <span className="text-fg-2">{criterion.evidence}</span>
                           )}
                         </div>
                       </li>
@@ -150,7 +160,7 @@ export function AnalysisCard({ analysis }: { analysis: Analysis }) {
               )
             })}
             {score.unknown > 0 && (
-              <p className="text-muted-foreground">
+              <p className="text-sm text-fg-2">
                 {i18n.t('analysis.unknownCount', [String(score.unknown)])}
               </p>
             )}

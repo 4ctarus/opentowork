@@ -4,9 +4,9 @@ import type { AddressInfo } from 'node:net'
 
 export type FakeOpencode = {
   url: string
-  /** The files the panel wrote, by absolute path, as text. */
+  /** The workspace's files, by absolute path, as text. Setting one sets its bytes too. */
   files: Map<string, string>
-  /** The same files, as bytes. */
+  /** The same files, as bytes: what opencode reads. */
   bytes: Map<string, Buffer>
   /** Whether opencode loads the workspace's files when they are written: false keeps the agent missing. */
   setLoadsWorkspace: (loads: boolean) => void
@@ -138,6 +138,9 @@ function analysisReply(analysis: typeof ANALYSIS): Reply {
 type Session = {
   id: string
   directory: string
+  title: string
+  created: number
+  updated: number
   history: Record<string, unknown>[]
   busy?: number
   idle?: number
@@ -165,6 +168,12 @@ async function readBody(request: IncomingMessage): Promise<string> {
   return (await readBytes(request)).toString()
 }
 
+function contentType(path: string): string {
+  if (path.endsWith('.json')) return 'application/json'
+  if (path.endsWith('.pdf')) return 'application/pdf'
+  return 'application/octet-stream'
+}
+
 function json(response: ServerResponse, status: number, body: unknown) {
   response.writeHead(status, { 'content-type': 'application/json' })
   response.end(JSON.stringify(body))
@@ -179,8 +188,13 @@ export async function startFakeOpencode(): Promise<FakeOpencode> {
   const codes = new Set<string>()
   const tokens = new Set<string>()
   const requests: FakeOpencode['requests'] = []
-  const files = new Map<string, string>()
   const bytes = new Map<string, Buffer>()
+  const files = new (class extends Map<string, string> {
+    override set(path: string, text: string) {
+      bytes.set(path, Buffer.from(text))
+      return super.set(path, text)
+    }
+  })()
   const sessions = new Map<string, Session>()
   const streams = new Set<{ response: ServerResponse; types: string[] }>()
   let loadsWorkspace = true
@@ -206,9 +220,14 @@ export async function startFakeOpencode(): Promise<FakeOpencode> {
       agent: 'opentowork',
       cost: 0,
       tokens: { input: 0, output: 0, reasoning: 0, cache: { read: 0, write: 0 } },
-      time: { created: 1, updated: 1, busy: session.busy, idle: session.idle },
+      time: {
+        created: session.created,
+        updated: session.updated,
+        busy: session.busy,
+        idle: session.idle,
+      },
       outcome: session.outcome,
-      title: 'opentowork',
+      title: session.title,
       location: { directory: session.directory },
     }
   }
@@ -309,6 +328,7 @@ export async function startFakeOpencode(): Promise<FakeOpencode> {
       tokens: { input: 1200, output: 340, reasoning: 0, cache: { read: 0, write: 0 } },
     })
     session.idle = Date.now() + 1
+    session.updated = session.idle
     session.outcome = interrupted ? 'interrupted' : 'succeeded'
     session.history.push({
       id: nextId('msg'),
@@ -456,15 +476,14 @@ export async function startFakeOpencode(): Promise<FakeOpencode> {
     } else if (path === '/api/experimental/fs/write' && request.method === 'POST') {
       const target = url.searchParams.get('path') ?? ''
       const body = await readBytes(request)
-      bytes.set(target, body)
       files.set(target, body.toString())
+      bytes.set(target, body)
       json(response, 200, { location, data: { path: target } })
     } else if (path.startsWith('/api/fs/read/')) {
       // Relative to the location, like opencode, which reads nothing outside it.
       const relative = decodeURIComponent(path.slice('/api/fs/read/'.length))
-      const content = relative.split('/').includes('..')
-        ? undefined
-        : files.get(`${directory}/${relative}`)
+      const target = `${directory}/${relative}`
+      const content = relative.split('/').includes('..') ? undefined : bytes.get(target)
       if (content === undefined) {
         json(response, 404, {
           _tag: 'FileNotFoundError',
@@ -472,12 +491,34 @@ export async function startFakeOpencode(): Promise<FakeOpencode> {
           message: `File not found: ${relative}`,
         })
       } else {
-        response.writeHead(200, {
-          'content-type': relative.endsWith('.json')
-            ? 'application/json'
-            : 'application/octet-stream',
-        })
+        response.writeHead(200, { 'content-type': contentType(relative) })
         response.end(content)
+      }
+    } else if (path === '/api/fs/list') {
+      // What a folder holds, relative to the location: folders first, each ending with "/".
+      const folder = (url.searchParams.get('path') ?? '').replace(/\/+$/, '')
+      const prefix = `${directory}/${folder ? `${folder}/` : ''}`
+      const entries = new Map<string, 'file' | 'directory'>()
+      for (const file of files.keys()) {
+        if (!file.startsWith(prefix) || folder.split('/').includes('..')) continue
+        const [name, ...rest] = file.slice(prefix.length).split('/')
+        const relative = `${folder ? `${folder}/` : ''}${name}`
+        if (rest.length > 0) entries.set(`${relative}/`, 'directory')
+        else entries.set(relative, 'file')
+      }
+      if (entries.size === 0) {
+        json(response, 404, {
+          _tag: 'FileNotFoundError',
+          path: folder,
+          message: `Directory not found: ${folder}`,
+        })
+      } else {
+        const data = [...entries]
+          .map(([entry, type]) => ({ path: entry, type }))
+          .toSorted((a, b) =>
+            a.type === b.type ? a.path.localeCompare(b.path) : a.type === 'directory' ? -1 : 1,
+          )
+        json(response, 200, { location: { directory }, data })
       }
     } else if (path === '/api/agent') {
       json(response, 200, { location: { directory }, data: agentFor(directory) })
@@ -504,10 +545,22 @@ export async function startFakeOpencode(): Promise<FakeOpencode> {
       const stream = { response, types: url.searchParams.getAll('types') }
       streams.add(stream)
       response.on('close', () => streams.delete(stream))
+    } else if (path === '/api/session' && request.method === 'GET') {
+      // The stand-in's sessions have no parent: `parentID=null` keeps them all.
+      const at = url.searchParams.get('directory')
+      const limit = Number(url.searchParams.get('limit') ?? 50)
+      const order = url.searchParams.get('order') === 'asc' ? 1 : -1
+      const data = [...sessions.values()]
+        .filter((listed) => !at || listed.directory === at)
+        .toSorted((a, b) => order * (a.updated - b.updated))
+        .slice(0, limit)
+        .map(sessionInfo)
+      json(response, 200, { data, cursor: { previous: null, next: null } })
     } else if (path === '/api/session' && request.method === 'POST') {
       const body = JSON.parse(await readBody(request)) as {
         location: { directory: string }
         agent: string
+        title?: string
       }
       if (agentFor(body.location.directory).length === 0) {
         json(response, 404, {
@@ -517,13 +570,22 @@ export async function startFakeOpencode(): Promise<FakeOpencode> {
         })
         return
       }
+      const now = Date.now()
       const created: Session = {
         id: nextId('ses'),
         directory: body.location.directory,
+        title: body.title ?? 'New session',
+        created: now,
+        updated: now,
         history: [],
       }
       sessions.set(created.id, created)
       json(response, 200, { data: sessionInfo(created) })
+      emit(
+        'session.created',
+        { sessionID: created.id, projectID: 'prj_1', title: created.title },
+        created.directory,
+      )
     } else if (sessionRoute && !session) {
       json(response, 404, {
         _tag: 'SessionNotFoundError',
@@ -535,6 +597,7 @@ export async function startFakeOpencode(): Promise<FakeOpencode> {
     } else if (session && sessionRoute?.[2] === undefined && request.method === 'DELETE') {
       sessions.delete(session.id)
       json(response, 200, { data: true })
+      emit('session.deleted', { sessionID: session.id }, session.directory)
     } else if (session && sessionRoute?.[2] === '/message') {
       json(response, 200, { data: session.history.toReversed(), cursor: {} })
     } else if (session && sessionRoute?.[2] === '/permission' && request.method === 'GET') {

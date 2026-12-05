@@ -5,7 +5,7 @@ import type { OpencodeClient } from './opencode/client'
 import { applicationFolderName, jobFile, postingKey } from './posting/job'
 import type { PageReading } from './posting/read'
 import { readWorkspaceFile, writeWorkspaceFile } from './workspace/files'
-import { applicationPath } from './workspace/templates'
+import { ANALYSIS_FILE, applicationPath, JOB_FILE } from './workspace/templates'
 
 /** A posting the user analyzed: its folder in the workspace and its conversation. */
 export interface ApplicationRecord {
@@ -28,17 +28,24 @@ export const applicationsItem = storage.defineItem<ApplicationRecord[]>('local:a
   fallback: [],
 })
 
+export function inWorkspace(
+  record: ApplicationRecord,
+  where: { serverUrl: string; directory: string },
+): boolean {
+  return record.serverUrl === where.serverUrl && record.directory === where.directory
+}
+
 export function findApplication(
   records: readonly ApplicationRecord[],
   where: { serverUrl: string; directory: string; url: string },
 ): ApplicationRecord | undefined {
   const key = postingKey(where.url)
-  return records.find(
-    (record) =>
-      record.serverUrl === where.serverUrl &&
-      record.directory === where.directory &&
-      record.key === key,
-  )
+  return records.find((record) => inWorkspace(record, where) && record.key === key)
+}
+
+/** The title of a posting's conversation in opencode. */
+export function chatTitle(record: Pick<ApplicationRecord, 'title' | 'company'>): string {
+  return [record.title, record.company].filter(Boolean).join(' · ')
 }
 
 /** Adds the application, or replaces the one of the same posting. */
@@ -72,12 +79,12 @@ export async function writePosting(
     const existing = await readWorkspaceFile(
       client,
       directory,
-      applicationPath(candidate, 'job.json'),
+      applicationPath(candidate, JOB_FILE),
     )
     if (existing === null || urlOf(existing) === postingKey(reading.url)) name = candidate
   }
   const content = `${JSON.stringify(jobFile(reading, now), null, 2)}\n`
-  await writeWorkspaceFile(client, directory, applicationPath(name, 'job.json'), content)
+  await writeWorkspaceFile(client, directory, applicationPath(name, JOB_FILE), content)
   return name
 }
 
@@ -114,7 +121,7 @@ export async function writeAnalysis(
   await writeWorkspaceFile(
     client,
     directory,
-    applicationPath(folder, 'analysis.json'),
+    applicationPath(folder, ANALYSIS_FILE),
     `${JSON.stringify(content, null, 2)}\n`,
   )
 }

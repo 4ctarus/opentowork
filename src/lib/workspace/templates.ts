@@ -1,16 +1,30 @@
 /** The agent the panel creates its sessions with, declared in the workspace's `opencode.jsonc`. */
 export const AGENT_ID = 'opentowork'
 
-/** The user's approved CV, which tailored CVs start from. Only the panel writes it, once the user approves it. */
-export const BASE_CV = 'profiles/main/base-cv.md'
+/** The user's profile: their CV and search criteria. */
+export const PROFILE = 'profiles/main'
 
-/** The text the panel extracted from the CV file the user imported, for the agent to structure. */
-export const BASE_CV_TEXT = 'profiles/main/base-cv.source.txt'
+/** The user's approved CV, which tailored CVs start from. Only the panel writes it, once the user approves it. */
+export const BASE_CV = `${PROFILE}/base-cv.md`
+
+/** The user's search criteria and deal-breakers. */
+export const CRITERIA = `${PROFILE}/criteria.md`
+
+const BASE_CV_SOURCE = `${PROFILE}/base-cv.source.`
 
 /** The CV file the user imported, as it was. */
 export function baseCvSource(extension: string): string {
-  return `profiles/main/base-cv.source.${extension}`
+  return `${BASE_CV_SOURCE}${extension}`
 }
+
+/** The text the panel extracted from the CV file the user imported, for the agent to structure. */
+export const BASE_CV_TEXT = baseCvSource('txt')
+
+export function isBaseCvSource(path: string): boolean {
+  return path.startsWith(BASE_CV_SOURCE) && path !== BASE_CV_TEXT
+}
+
+export const BASE_CV_HISTORY = `${PROFILE}/history`
 
 /** Where the panel keeps a base CV the user replaced: `history/base-cv.2026-12-05T10-30-00Z.md`. */
 export function baseCvHistory(date: Date): string {
@@ -18,8 +32,24 @@ export function baseCvHistory(date: Date): string {
     .toISOString()
     .replace(/\.\d+Z$/, 'Z')
     .replaceAll(':', '-')
-  return `profiles/main/history/base-cv.${stamp}.md`
+  return `${BASE_CV_HISTORY}/base-cv.${stamp}.md`
 }
+
+/** When the base CV kept at `path` was replaced, if `path` is one `baseCvHistory` gives. */
+export function baseCvReplacedAt(path: string): Date | undefined {
+  const stamp = /^base-cv\.(\d{4}-\d\d-\d\dT\d\d)-(\d\d)-(\d\d)Z\.md$/.exec(
+    path.slice(BASE_CV_HISTORY.length + 1),
+  )
+  if (!path.startsWith(`${BASE_CV_HISTORY}/`) || !stamp) return undefined
+  const date = new Date(`${stamp[1]}:${stamp[2]}:${stamp[3]}Z`)
+  return Number.isNaN(date.getTime()) ? undefined : date
+}
+
+/** A posting as the panel read it, in its folder. */
+export const JOB_FILE = 'job.json'
+
+/** The agent's evaluation of a posting, with the score the panel computed, in its folder. */
+export const ANALYSIS_FILE = 'analysis.json'
 
 /** Where the files of a posting are, relative to the workspace: `applications/<folder>/`. */
 export function applicationPath(folder: string, file?: string): string {

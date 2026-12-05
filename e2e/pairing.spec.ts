@@ -31,16 +31,15 @@ test.describe('pairing with a stand-in opencode', () => {
     expect(opencode.requests.filter((r) => r.method === 'OPTIONS')).toEqual([])
 
     const picker = page.getByRole('combobox', { name: 'Main model' })
-    const chosen = picker.locator('[data-slot=select-value]')
-    await expect(chosen).toHaveText("opencode's default (Claude Sonnet 5.5)")
+    await expect(picker).toHaveText("opencode's default (Claude Sonnet 5.5)")
     await picker.click()
     await expect(page.getByRole('option', { name: 'Qwen small' })).toHaveCount(0)
     await page.getByRole('option', { name: 'GPT-6' }).click()
-    await expect(chosen).toHaveText('GPT-6')
+    await expect(picker).toHaveText('GPT-6')
 
     await page.reload()
     await page.getByRole('button', { name: 'Settings' }).click()
-    await expect(chosen).toHaveText('GPT-6')
+    await expect(picker).toHaveText('GPT-6')
 
     await page.getByRole('button', { name: 'Disconnect' }).click()
     await expect(page.getByText('Connect to opencode')).toBeVisible()

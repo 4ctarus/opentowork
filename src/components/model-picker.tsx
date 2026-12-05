@@ -1,8 +1,7 @@
 import { i18n } from '#i18n'
 import { Command } from '@/components/command'
-import { Notice } from '@/components/notice'
-import { Button } from '@/components/ui/button'
-import { Label } from '@/components/ui/label'
+import { Button } from '@/components/lime/ui/button'
+import { Field, FieldDescription, FieldLabel } from '@/components/lime/ui/field'
 import {
   Select,
   SelectContent,
@@ -10,8 +9,8 @@ import {
   SelectItem,
   SelectLabel,
   SelectTrigger,
-  SelectValue,
-} from '@/components/ui/select'
+} from '@/components/lime/ui/select'
+import { Notice } from '@/components/notice'
 import type { ChatModels, ModelInfo, ModelRef } from '@/lib/opencode/client'
 import { sameModel } from '@/lib/opencode/client'
 import { mainModelItem } from '@/lib/storage'
@@ -68,12 +67,10 @@ export function ModelPicker({ data, onRetry }: { data: ChatModels; onRetry: () =
   }
 
   return (
-    <div className="flex flex-col gap-1.5">
-      <Label htmlFor="main-model">{i18n.t('models.label')}</Label>
+    <Field name="main-model">
+      <FieldLabel>{i18n.t('models.label')}</FieldLabel>
       <Select items={labels} value={chosen === undefined ? null : current} onValueChange={choose}>
-        <SelectTrigger id="main-model" className="w-full">
-          <SelectValue />
-        </SelectTrigger>
+        <SelectTrigger className="w-full" />
         <SelectContent>
           <SelectGroup>
             <SelectItem value={DEFAULT_VALUE}>{defaultLabel}</SelectItem>
@@ -90,7 +87,7 @@ export function ModelPicker({ data, onRetry }: { data: ChatModels; onRetry: () =
           ))}
         </SelectContent>
       </Select>
-      <p className="text-xs text-muted-foreground">{i18n.t('models.hint')}</p>
-    </div>
+      <FieldDescription>{i18n.t('models.hint')}</FieldDescription>
+    </Field>
   )
 }

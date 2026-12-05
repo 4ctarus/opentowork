@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
 import { createOpencodeClient } from './client'
-import { createSession, loadChat, replyPermission, runCommand } from './sessions'
+import { createSession, listSessions, loadChat, replyPermission, runCommand } from './sessions'
 
 const connection = { serverUrl: 'http://127.0.0.1:49374', token: 't0ken' }
 const tokens = { input: 1, output: 2, reasoning: 0, cache: { read: 0, write: 0 } }
@@ -15,6 +15,30 @@ function service(answer: (request: Request, url: URL) => Response | Promise<Resp
   }
   return { client: createOpencodeClient(connection, fetchImpl), seen }
 }
+
+describe('listSessions', () => {
+  it("lists the workspace's conversations, newest first, without the sessions others started", async () => {
+    const session = {
+      id: 'ses_1',
+      projectID: 'prj_1',
+      title: 'QA Engineer · Acme',
+      time: { created: 1, updated: 2 },
+      cost: 0,
+      tokens,
+    }
+    const { client, seen } = service(() => Response.json({ data: [session] }))
+    await expect(listSessions(client, '/w')).resolves.toEqual([session])
+    const url = new URL(seen[0]?.url ?? '')
+    expect(seen[0]?.method).toBe('GET')
+    expect(url.pathname).toBe('/api/session')
+    expect(Object.fromEntries(url.searchParams)).toEqual({
+      directory: '/w',
+      parentID: 'null',
+      order: 'desc',
+      limit: '50',
+    })
+  })
+})
 
 describe('createSession', () => {
   it('creates the session in the workspace, with the opentowork agent and the chosen model', async () => {

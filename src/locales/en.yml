@@ -1,5 +1,26 @@
 extName: opentowork
 extDescription: Analyze job postings, tailor your CV and apply, with your local opencode.
+common:
+  close: Close
+toolbar:
+  label: Conversation
+history:
+  title: History
+  none: No conversations yet.
+documents:
+  title: Documents
+  none: No documents yet.
+  download: Download
+  posting: Posting
+  analysis: Job analysis
+  baseCv: Base CV
+  importedCv: Imported CV file
+  criteria: Search criteria
+  previousCv: Base CV replaced on $1
+  missing: This file is no longer in the workspace.
+steps:
+  title: Steps
+  none: The commands you run and the cards the agent shows appear here.
 pairing:
   title: Connect to opencode
   intro: opentowork works with the opencode installed on this computer. Pair it once.
@@ -15,7 +36,6 @@ pairing:
     unreachable: "Nothing answers at $1. Start opencode's service, then try again:"
     unexpectedResponse: opencode gave an unexpected answer. Check that it is up to date.
 connected:
-  badge: Connected
   server: Server
   version: Version
   checking: Checking the connection…
@@ -60,6 +80,7 @@ chat:
   thinking: Thinking…
   reasoning: Reasoning
   stopped: Stopped.
+  assistant: Agent
   failed: 'The agent stopped on an error: $1'
   scrollToBottom: Scroll to the latest message
   usage: $1 tokens
@@ -72,12 +93,9 @@ chat:
     reviewCv: Review my CV
     cvReviewDone: I went through the review
 tools:
-  pending: Pending
   running: Running
   completed: Done
   error: Error
-  input: Input
-  output: Result
   showAnalysis: Job analysis
   requestFile: File request
   showBaseCv: Base CV

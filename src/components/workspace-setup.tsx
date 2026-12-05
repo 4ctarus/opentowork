@@ -2,18 +2,10 @@ import { useQuery } from '@tanstack/react-query'
 import { useState } from 'react'
 
 import { i18n } from '#i18n'
+import { Button } from '@/components/lime/ui/button'
+import { Field, FieldDescription, FieldLabel } from '@/components/lime/ui/field'
+import { Input } from '@/components/lime/ui/input'
 import { Notice } from '@/components/notice'
-import { Button } from '@/components/ui/button'
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardFooter,
-  CardHeader,
-  CardTitle,
-} from '@/components/ui/card'
-import { Input } from '@/components/ui/input'
-import { Label } from '@/components/ui/label'
 import type { OpencodeClient } from '@/lib/opencode/client'
 import { workspaceItem } from '@/lib/storage'
 import { defaultWorkspaceDirectory } from '@/lib/workspace/workspace'
@@ -35,40 +27,36 @@ export function WorkspaceSetup({
   const absolute = /^([/\\]|[A-Za-z]:[/\\])/.test(value.trim())
 
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle>{i18n.t('workspace.title')}</CardTitle>
-        <CardDescription>{i18n.t('workspace.intro')}</CardDescription>
-      </CardHeader>
-      <CardContent className="flex flex-col gap-4">
-        <form
-          id="workspace-form"
-          className="flex flex-col gap-2"
-          onSubmit={(event) => {
-            event.preventDefault()
-            if (absolute) void workspaceItem.setValue(value.trim())
-          }}
-        >
-          <Label htmlFor="workspace-directory">{i18n.t('workspace.label')}</Label>
+    <div className="flex flex-col gap-6">
+      <header className="flex flex-col gap-2">
+        <h2 className="title-overlay">{i18n.t('workspace.title')}</h2>
+        <p className="text-sm text-fg-2">{i18n.t('workspace.intro')}</p>
+      </header>
+      <form
+        className="flex flex-col gap-4"
+        onSubmit={(event) => {
+          event.preventDefault()
+          if (absolute) void workspaceItem.setValue(value.trim())
+        }}
+      >
+        <Field name="workspace-directory" invalid={value !== '' && !absolute}>
+          <FieldLabel>{i18n.t('workspace.label')}</FieldLabel>
           <Input
-            id="workspace-directory"
-            className="font-mono text-xs"
+            className="font-mono"
             value={value}
             disabled={suggestion.isPending}
-            aria-invalid={value !== '' && !absolute}
             onChange={(event) => setDirectory(event.target.value)}
+            spellCheck={false}
           />
-          <p className="text-muted-foreground">{i18n.t('workspace.hint')}</p>
-        </form>
+          <FieldDescription>{i18n.t('workspace.hint')}</FieldDescription>
+        </Field>
         <Notice>
           <p>{i18n.t('workspace.privacy')}</p>
         </Notice>
-      </CardContent>
-      <CardFooter>
-        <Button type="submit" form="workspace-form" disabled={!absolute}>
+        <Button type="submit" size="lg" className="w-full" disabled={!absolute}>
           {i18n.t('workspace.create')}
         </Button>
-      </CardFooter>
-    </Card>
+      </form>
+    </div>
   )
 }

@@ -4,7 +4,9 @@ import { fakeBrowser } from 'wxt/testing/fake-browser'
 import {
   type ApplicationRecord,
   applicationsItem,
+  chatTitle,
   findApplication,
+  inWorkspace,
   saveApplication,
   writePosting,
 } from './applications'
@@ -75,6 +77,17 @@ describe('writePosting', () => {
   })
 })
 
+describe('chatTitle', () => {
+  it('names the posting and its company', () => {
+    expect(chatTitle({ title: 'QA Engineer', company: 'Acme' })).toBe('QA Engineer · Acme')
+  })
+
+  it('is the title alone without a company', () => {
+    expect(chatTitle({ title: 'QA Engineer' })).toBe('QA Engineer')
+    expect(chatTitle({ title: 'QA Engineer', company: '' })).toBe('QA Engineer')
+  })
+})
+
 describe('applications', () => {
   beforeEach(() => fakeBrowser.reset())
 
@@ -88,6 +101,13 @@ describe('applications', () => {
     sessionID: 'ses_1',
     createdAt: now.toISOString(),
   }
+
+  it('belongs only to the workspace of its service and folder', () => {
+    const where = { serverUrl: record.serverUrl, directory }
+    expect(inWorkspace(record, where)).toBe(true)
+    expect(inWorkspace(record, { ...where, directory: '/other' })).toBe(false)
+    expect(inWorkspace(record, { ...where, serverUrl: 'http://127.0.0.1:2' })).toBe(false)
+  })
 
   it('finds an application from any link to its posting', async () => {
     await saveApplication(record)

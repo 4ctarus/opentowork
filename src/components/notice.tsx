@@ -1,20 +1,29 @@
 import type { ReactNode } from 'react'
 
-import { Alert, AlertDescription } from '@/components/ui/alert'
+import { Icon, Information, WarningFilled } from '@/components/lime/icon'
+import { cn } from '@/lib/utils'
 
-/** An alert whose paragraphs, commands and buttons stack with even spacing. */
+/** A message about the panel's state, whose paragraphs, commands and buttons stack with even spacing. */
 export function Notice({
-  variant = 'default',
+  tone = 'info',
   children,
 }: {
-  variant?: 'default' | 'destructive'
+  tone?: 'info' | 'danger'
   children: ReactNode
 }) {
   return (
-    <Alert variant={variant} role="alert">
-      <AlertDescription className="flex flex-col gap-2 [&_p:not(:last-child)]:mb-0">
-        {children}
-      </AlertDescription>
-    </Alert>
+    <div
+      role="alert"
+      className={cn(
+        'flex gap-3 rounded-field p-4 text-sm text-fg',
+        tone === 'danger' ? 'bg-danger-tint' : 'bg-surface',
+      )}
+    >
+      <Icon
+        icon={tone === 'danger' ? WarningFilled : Information}
+        className={cn('mt-0.5', tone === 'danger' ? 'text-danger-text' : 'text-fg-2')}
+      />
+      <div className="flex min-w-0 flex-1 flex-col gap-3">{children}</div>
+    </div>
   )
 }
