@@ -23,6 +23,7 @@ documents:
   fileNames:
     posting: offre
     analysis: analyse
+    cv: cv
     actions: actions-navigateur
     baseCv: cv-base
     importedCv: cv-importe
@@ -136,6 +137,8 @@ chat:
     baseCvApproved: J'ai validé mon CV de base
     reviewCv: Revoir mon CV
     cvReviewDone: J'ai parcouru la revue
+    cv: Adapter mon CV
+    cvApproved: J'ai enregistré le CV adapté
 tools:
   running: En cours
   completed: Terminé
@@ -144,6 +147,7 @@ tools:
   requestFile: Demande de fichier
   showBaseCv: CV de base
   showCvReview: Revue du CV
+  showTailoredCv: CV adapté
 handoff:
   title: À vous de jouer dans l'onglet
   waiting: L'agent attend que vous cliquiez sur « Continue » dans l'onglet
@@ -227,6 +231,7 @@ analysis:
   strengths: Points forts
   gaps: Manques
   questions: Questions à poser
+  tailor: Adapter mon CV
   categories:
     requiredSkills: Compétences requises
     preferredSkills: Compétences souhaitées
@@ -275,6 +280,15 @@ cv:
     tooLarge: Ce fichier dépasse 10 Mo.
     noText: Ce fichier ne contient pas de texte, comme un PDF scanné. Collez plutôt votre CV dans la conversation.
     unreadable: Impossible de lire ce fichier. Il est peut-être abîmé ou protégé.
+tailored:
+  label: CV adapté
+  title: Votre CV pour cette offre
+  translated: 'Traduit : $1'
+  saved: Enregistré
+  questions: "Pour le renforcer, l'agent vous demande :"
+  save: Enregistrer ce CV
+  savedHint: Enregistré dans les documents de l'offre, en Markdown et en PDF.
+  noPosting: Demandez-le depuis la conversation de l'offre pour l'enregistrer avec elle.
 review:
   start: Faire revoir votre CV
   label: Revue du CV

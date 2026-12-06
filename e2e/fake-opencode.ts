@@ -125,8 +125,59 @@ export const REVIEW = {
   questions: ['How many tests did you automate?'],
 }
 
+/** The stand-in agent's CV tailored to Acme's posting, from the base CV the tests save. */
+export const TAILORED = {
+  markdown: `# Jane Doe
+
+QA automation engineer, 6 years. Lyon, France.
+
+- Built and maintained Playwright and Cypress test suites in TypeScript at two SaaS companies.
+- Set up CI test pipelines on GitHub Actions.
+- Languages: English (fluent), French (native).
+`,
+  language: 'en',
+  translated: false,
+  changes: [
+    {
+      section: 'Jane Doe',
+      change: 'Put test automation in the title.',
+      reason: 'The posting looks for a QA automation engineer.',
+    },
+  ],
+  questions: ['Have you used k6 for load testing?'],
+}
+
+/** The same CV in French, as the user asks for it. */
+export const TAILORED_FRENCH = {
+  markdown: `# Jane Doe
+
+Ingénieure QA automatisation, 6 ans. Lyon, France.
+
+- Conception et maintenance de suites de tests Playwright et Cypress en TypeScript dans deux sociétés SaaS.
+- Mise en place de pipelines de tests CI sur GitHub Actions.
+- Langues : anglais (courant), français (langue maternelle).
+`,
+  language: 'fr',
+  translated: true,
+  changes: [
+    { section: 'Jane Doe', change: 'Translated the CV to French.', reason: 'You asked for it.' },
+  ],
+  questions: [],
+}
+
 /** What the stand-in agent writes, and the display tool it calls after. */
 type Reply = { words: string[]; tool?: { name: string; input: unknown; output: string } }
+
+function tailoredReply(proposal: typeof TAILORED): Reply {
+  return {
+    words: ['Here ', 'is ', 'your ', 'CV ', 'for ', 'this ', 'posting.'],
+    tool: {
+      name: 'show_tailored_cv',
+      input: proposal,
+      output: 'The panel shows the tailored CV to the user.',
+    },
+  }
+}
 
 function analysisReply(analysis: typeof ANALYSIS): Reply {
   return {
@@ -500,6 +551,8 @@ export async function startFakeOpencode(): Promise<FakeOpencode> {
         },
       }
     if (name === 'cv-review-done') return { words: ['Done: ', `${text}. `, ...REVIEW.questions] }
+    if (name === 'cv') return tailoredReply(TAILORED)
+    if (name === 'cv-approved') return { words: ['Your ', 'tailored ', 'CV ', 'is ', 'saved.'] }
     // base-cv-approved: carry on with the evaluation that asked for the CV, if any.
     const analyze = session.history
       .map((item) => (item.type === 'user' ? /^\/analyze (\S+)/.exec(String(item.text)) : null))
@@ -736,7 +789,11 @@ export async function startFakeOpencode(): Promise<FakeOpencode> {
       json(response, 200, {
         data: { id: nextId('msg'), sessionID: session.id, type: 'user', payload: { text } },
       })
-      void runTurn(session, text)
+      void runTurn(
+        session,
+        text,
+        /\bin French\b/.test(text) ? tailoredReply(TAILORED_FRENCH) : undefined,
+      )
     } else if (session && sessionRoute?.[2] === '/command' && request.method === 'POST') {
       const { name, text } = JSON.parse(await readBody(request)) as { name: string; text: string }
       const command = commandsFor(session.directory)[name]

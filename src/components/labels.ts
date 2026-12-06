@@ -16,6 +16,10 @@ export function commandLabel(name: CommandName): string {
       return i18n.t('chat.commands.reviewCv')
     case 'cv-review-done':
       return i18n.t('chat.commands.cvReviewDone')
+    case 'cv':
+      return i18n.t('chat.commands.cv')
+    case 'cv-approved':
+      return i18n.t('chat.commands.cvApproved')
   }
 }
 
@@ -29,6 +33,8 @@ export function displayToolLabel(name: CardToolName): string {
       return i18n.t('tools.showBaseCv')
     case 'show_cv_review':
       return i18n.t('tools.showCvReview')
+    case 'show_tailored_cv':
+      return i18n.t('tools.showTailoredCv')
   }
 }
 
@@ -41,6 +47,18 @@ export function conversationTitle({
   title?: string
 }): string {
   return title ?? application?.title ?? i18n.t('chat.general')
+}
+
+let displayNames: Intl.DisplayNames | undefined
+
+/** A language's name in the interface's language: "English" for `en`; the tag itself when it is not one. */
+export function languageName(tag: string): string {
+  displayNames ??= new Intl.DisplayNames(browser.i18n.getUILanguage(), { type: 'language' })
+  try {
+    return displayNames.of(tag) ?? tag
+  } catch {
+    return tag
+  }
 }
 
 let dateTimeFormat: Intl.DateTimeFormat | undefined

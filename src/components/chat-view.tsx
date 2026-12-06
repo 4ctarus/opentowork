@@ -37,6 +37,7 @@ import {
 } from '@/components/lime/ui/collapsible'
 import { Markdown } from '@/components/markdown'
 import { Notice } from '@/components/notice'
+import { TailoredCvCard } from '@/components/tailored-cv-card'
 import { type BrowseRequest, browseRequest } from '@/lib/browse/actions'
 import { isHandoff, waitingHandoffs } from '@/lib/browse/handoff'
 import { answerRequest } from '@/lib/browse/log'
@@ -47,7 +48,7 @@ import { isFollowUps, latestFollowUps } from '@/lib/conversations'
 import type { CvActions } from '@/lib/cv/use-cv-actions'
 import { findCardTool } from '@/lib/display-tools'
 import { showAnalysisInput } from '@/lib/display-tools/analysis'
-import { requestFileInput, showBaseCvInput } from '@/lib/display-tools/cv'
+import { requestFileInput, showBaseCvInput, showTailoredCvInput } from '@/lib/display-tools/cv'
 import { showCvReviewInput } from '@/lib/display-tools/review'
 import type { Connection, OpencodeClient } from '@/lib/opencode/client'
 import { interruptSession, loadChat, sendPrompt } from '@/lib/opencode/sessions'
@@ -84,7 +85,8 @@ function ToolPart({
   if (part.state === 'completed') {
     if (display === 'show_analysis') {
       const analysis = showAnalysisInput.safeParse(part.input)
-      if (analysis.success) return <AnalysisCard analysis={analysis.data} />
+      if (analysis.success)
+        return <AnalysisCard analysis={analysis.data} onTailor={cv.onTailor} busy={cv.busy} />
     } else if (display === 'request_file') {
       const request = requestFileInput.safeParse(part.input)
       if (request.success)
@@ -95,6 +97,10 @@ function ToolPart({
     } else if (display === 'show_cv_review') {
       const review = showCvReviewInput.safeParse(part.input)
       if (review.success) return <CvReviewCard review={review.data} answered={answered} cv={cv} />
+    } else if (display === 'show_tailored_cv') {
+      const proposal = showTailoredCvInput.safeParse(part.input)
+      if (proposal.success)
+        return <TailoredCvCard proposal={proposal.data} answered={answered} cv={cv} />
     }
   }
   const status: ToolCallStatus =

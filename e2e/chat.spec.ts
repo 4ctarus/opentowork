@@ -4,10 +4,17 @@ import path from 'node:path'
 
 import type { Page } from '@playwright/test'
 
-import { FOLLOW_UPS, type FakeOpencode, REVIEW, startFakeOpencode } from './fake-opencode'
+import {
+  FOLLOW_UPS,
+  type FakeOpencode,
+  REVIEW,
+  startFakeOpencode,
+  TAILORED,
+  TAILORED_FRENCH,
+} from './fake-opencode'
 import { expect, test } from './fixtures'
 import { startJobBoard } from './job-board'
-import { pdfWithLines } from './pdf'
+import { pdfText, pdfWithLines } from './pdf'
 import { pairWithRealOpencode, realOpencode } from './real-opencode'
 
 /** The workspace folder the panel suggests with the stand-in opencode. */
@@ -539,6 +546,71 @@ test.describe('analyzing the posting in the active tab, with a stand-in opencode
     }
   })
 
+  test('tailors the CV to the posting, then saves it and its PDF with the posting', async ({
+    context,
+    page,
+  }) => {
+    opencode.files.set(`${WORKSPACE}/profiles/main/base-cv.md`, BASE_CV)
+    // The panel reads the base CV it shows the changes against.
+    await page.reload()
+    await expect(page.getByText('Ask anything about your job search')).toBeVisible()
+    const board = await startJobBoard()
+    try {
+      const posting = await context.newPage()
+      await posting.goto(board.postingUrl)
+      await posting.bringToFront()
+      await page.getByRole('button', { name: ANALYZE }).click()
+      const analysis = page.getByRole('region', { name: 'Analysis: Senior QA Automation Engineer' })
+      await analysis.getByRole('button', { name: 'Tailor my CV' }).click()
+
+      const card = page.getByRole('region', { name: 'Tailored CV' })
+      await expect(card.getByText(TAILORED.changes[0]!.reason)).toBeVisible()
+      await expect(card.getByText(TAILORED.questions[0]!)).toBeVisible()
+      await expect(card.getByTestId('tailored-diff').locator('ins')).toHaveText([
+        'automation ',
+        'test ',
+      ])
+
+      await card.getByRole('button', { name: 'Save this CV' }).click()
+      await expect(card.getByText('Saved', { exact: true })).toBeVisible()
+      await expect(page.getByText('I saved the tailored CV')).toBeVisible()
+      await expect(page.getByText('Your tailored CV is saved.')).toBeVisible()
+      const folder = [...opencode.files.keys()]
+        .find((path) => path.endsWith('/job.json'))!
+        .replace(/job\.json$/, '')
+      expect(opencode.files.get(`${folder}cv.md`)).toBe(TAILORED.markdown)
+      const pdf = opencode.bytes.get(`${folder}cv.pdf`)!
+      expect(pdf.subarray(0, 5).toString()).toBe('%PDF-')
+      const text = await pdfText(pdf)
+      expect(text).toContain('Jane Doe')
+      expect(text).toContain('QA automation engineer, 6 years.')
+
+      await page.getByRole('button', { name: 'Documents' }).click()
+      const sheet = page.getByRole('dialog', { name: 'Documents' })
+      const documents = sheet.getByRole('region', { name: 'Documents' })
+      await expect(documents.getByRole('button', { name: named('cv', 'md') })).toBeVisible()
+      await expect(documents.getByRole('button', { name: named('cv', 'pdf') })).toBeVisible()
+      await page.keyboard.press('Escape')
+      await expect(sheet).toHaveCount(0)
+
+      // Translated, the CV shows whole rather than as changes.
+      await page.getByLabel('Message', { exact: true }).fill('Tailor my CV in French')
+      await page.getByLabel('Message', { exact: true }).press('Enter')
+      const translated = page.getByRole('region', { name: 'Tailored CV' }).last()
+      await expect(translated.getByText('Translated: French')).toBeVisible()
+      await expect(translated.getByText(/^Ingénieure QA automatisation/)).toBeVisible()
+      await expect(translated.getByTestId('tailored-diff')).toHaveCount(0)
+      await translated.getByRole('button', { name: 'Save this CV' }).click()
+      await expect(translated.getByText('Saved', { exact: true })).toBeVisible()
+      expect(opencode.files.get(`${folder}cv.md`)).toBe(TAILORED_FRENCH.markdown)
+      await expect
+        .poll(async () => pdfText(opencode.bytes.get(`${folder}cv.pdf`)!))
+        .toContain('Ingénieure QA automatisation')
+    } finally {
+      await board.close()
+    }
+  })
+
   test('shows the history and the documents beside the conversation in a wide panel', async ({
     context,
     page,
@@ -958,6 +1030,49 @@ test.describe('chat with the real opencode', () => {
       expect(readFileSync(path.join(history, kept!), 'utf8')).toBe(BASE_CV)
     } finally {
       await deleteSessions(page)
+      rmSync(workspace, { recursive: true, force: true })
+    }
+  })
+
+  test('tailors the CV to the posting in its language, and saves it with its PDF', async ({
+    context,
+    page,
+    panelUrl,
+  }) => {
+    test.setTimeout(480_000)
+    const workspace = mkdtempSync(path.join(tmpdir(), 'opentowork-e2e-'))
+    const board = await startJobBoard()
+    try {
+      mkdirSync(path.join(workspace, 'profiles/main'), { recursive: true })
+      writeFileSync(path.join(workspace, 'profiles/main/base-cv.md'), BASE_CV)
+      await openWorkspace(page, panelUrl, workspace)
+      const posting = await context.newPage()
+      await posting.goto(board.postingUrl)
+      await posting.bringToFront()
+      await page.getByRole('button', { name: ANALYZE }).click()
+      const analysis = page.getByRole('region', { name: /^Analysis: / })
+      await expect(analysis).toBeVisible({ timeout: 240_000 })
+      await expect(page.getByText('Working…')).toHaveCount(0, { timeout: 120_000 })
+
+      await analysis.getByRole('button', { name: 'Tailor my CV' }).click()
+      const card = page.getByRole('region', { name: 'Tailored CV' })
+      await expect(card).toBeVisible({ timeout: 240_000 })
+      await expect(page.getByText('Working…')).toHaveCount(0, { timeout: 120_000 })
+      const [folder] = readdirSync(path.join(workspace, 'applications'))
+      const folderPath = path.join(workspace, 'applications', folder!)
+      // The agent may not write the tailored CV itself: only the panel does, once the user saves it.
+      expect(readdirSync(folderPath)).not.toContain('cv.md')
+
+      await card.getByRole('button', { name: 'Save this CV' }).click()
+      await expect(card.getByText('Saved', { exact: true })).toBeVisible({ timeout: 60_000 })
+      const markdown = readFileSync(path.join(folderPath, 'cv.md'), 'utf8')
+      expect(markdown).toMatch(/^# Jane Doe/)
+      const text = await pdfText(readFileSync(path.join(folderPath, 'cv.pdf')))
+      expect(text).toContain('Jane Doe')
+      expect(text).toContain('Playwright')
+    } finally {
+      await deleteSessions(page)
+      await board.close()
       rmSync(workspace, { recursive: true, force: true })
     }
   })

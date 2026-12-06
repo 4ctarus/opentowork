@@ -23,6 +23,7 @@ documents:
   fileNames:
     posting: posting
     analysis: analysis
+    cv: cv
     actions: browser-actions
     baseCv: base-cv
     importedCv: imported-cv
@@ -136,6 +137,8 @@ chat:
     baseCvApproved: I approved my base CV
     reviewCv: Review my CV
     cvReviewDone: I went through the review
+    cv: Tailor my CV
+    cvApproved: I saved the tailored CV
 tools:
   running: Running
   completed: Done
@@ -144,6 +147,7 @@ tools:
   requestFile: File request
   showBaseCv: Base CV
   showCvReview: CV review
+  showTailoredCv: Tailored CV
 handoff:
   title: Your turn in the tab
   waiting: The agent waits until you click Continue in the tab
@@ -227,6 +231,7 @@ analysis:
   strengths: Strengths
   gaps: Gaps
   questions: Questions to ask
+  tailor: Tailor my CV
   categories:
     requiredSkills: Required skills
     preferredSkills: Preferred skills
@@ -275,6 +280,15 @@ cv:
     tooLarge: This file is over 10 MB.
     noText: This file has no text, as with a scanned PDF. Paste your CV in the chat instead.
     unreadable: This file could not be read. It may be damaged or protected.
+tailored:
+  label: Tailored CV
+  title: Your CV for this posting
+  translated: 'Translated: $1'
+  saved: Saved
+  questions: 'To make it stronger, the agent asks:'
+  save: Save this CV
+  savedHint: Saved in the posting's documents, in Markdown and PDF.
+  noPosting: Ask for it from the posting's conversation to save it with the posting.
 review:
   start: Review your CV
   label: CV review

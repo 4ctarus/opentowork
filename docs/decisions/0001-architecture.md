@@ -6,7 +6,8 @@
 > posting (see "Components", "Reading postings" and "Connecting the panel to opencode"). Updated again the same day
 > with the base CV and the files the agent may not change (see "The `opentowork` agent" and "Base CV, review and
 > tailored CV"), then with the review of the base CV (same section; `review.md` is dropped), then with the MCP servers
-> of the workspace (see "The `opentowork` agent").
+> of the workspace (see "The `opentowork` agent"). Updated on 2026-12-06 with the tailored CV and its PDF (same
+> section, and "Components" for the content security policy).
 
 ## Context
 
@@ -58,7 +59,8 @@ drives the browser.
   - Manifest V3, for Chromium browsers (Chrome, Edge, Brave, Arc, Vivaldi…), with `chrome.sidePanel`.
   - Permissions: `sidePanel`, `activeTab`, `scripting`, `storage`, `alarms`, `notifications`, and access to
     `http://127.0.0.1/*` and `http://localhost/*` to reach opencode. The panel's content security policy loads no
-    remote image and connects only to those two hosts.
+    remote image and connects only to those two hosts. It allows `'wasm-unsafe-eval'`, which compiles the
+    WebAssembly the extension ships (the layout engine of the PDF export) and allows no JavaScript `eval`.
   - **Access to job sites** comes two ways. Clicking the toolbar button on a tab lets the extension read that tab
     (`activeTab`) until it leaves the page: the button opens the panel from `action.onClicked`, because opening it
     with `openPanelOnActionClick` is reported not to grant `activeTab`. Or the user allows every site, from the panel
@@ -187,7 +189,7 @@ launch.
 - Before each accepted change, the base CV is copied to `history/`. git is not required.
 - The panel shows and downloads the files under readable names, in the interface's language: what they are, then the
   company and the day of the posting (`posting_acme_05_12_26.md`). The files keep their names in the folder. The
-  agent's rules ask it to name the files it writes the same way (`cv_divio_05_12_26.pdf`).
+  agent's rules ask it to name the files it writes the same way (`cover-letter_divio_05_12_26.md`).
 
 ### The `opentowork` agent
 
@@ -195,19 +197,19 @@ The agent is declared in `opencode.jsonc` (`mode: primary`). The panel always cr
 permission rules assume that the text of a page may try to take control of it, and the user cannot change them. Rules
 are read in order and the last match wins; the first one makes everything not listed ask the user, through the panel:
 
-| Action                                                                                                                                                    | Rule                                                             |
-| --------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------- |
-| Anything not listed below                                                                                                                                 | `ask`                                                            |
-| Read, write, search files (`read`, `edit`, `glob`, `grep`)                                                                                                | `allow` inside the workspace folder                              |
-| Write its own configuration and instructions (`opencode.json*`, `AGENTS.md`, `CLAUDE.md`, `.opencode/`), at any depth                                     | `deny`                                                           |
-| Write what the user approved or the panel produced (`base-cv.md`, `base-cv.source.*`, `history/`, `job.md`, `job.json`, `analysis.json`, `actions.jsonl`) | `deny`                                                           |
-| Files outside the workspace folder (`external_directory`)                                                                                                 | `deny`                                                           |
-| Shell, Code Mode (`execute`), web fetch, web search, subagents, skills, opencode's own browser                                                            | `deny`                                                           |
-| Questions as forms (`question`)                                                                                                                           | `deny` until the panel shows forms; the agent asks in its answer |
-| The display tools (plugin)                                                                                                                                | No check: they only return text to the agent                     |
-| browse: `status`, `tabs`, `navigate`, `snapshot`, `screenshot`, `screenshot_diff`, `wait_for`, `scroll`, `fill`, `type`, `select`, `hover`, `handoff`     | `allow`                                                          |
-| browse: `click`, `press`, `upload`, `dialog`, `drag`                                                                                                      | `ask`, answered by the panel (see the next section)              |
-| browse: `eval`, `execute`, `webmcp`, `network`, `console`, `recording`, `emulate`, `settings`, `demonstrate`                                              | `deny`                                                           |
+| Action                                                                                                                                                                       | Rule                                                             |
+| ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------- |
+| Anything not listed below                                                                                                                                                    | `ask`                                                            |
+| Read, write, search files (`read`, `edit`, `glob`, `grep`)                                                                                                                   | `allow` inside the workspace folder                              |
+| Write its own configuration and instructions (`opencode.json*`, `AGENTS.md`, `CLAUDE.md`, `.opencode/`), at any depth                                                        | `deny`                                                           |
+| Write what the user approved or the panel produced (`base-cv.md`, `base-cv.source.*`, `history/`, `job.md`, `job.json`, `analysis.json`, `cv.md`, `cv.pdf`, `actions.jsonl`) | `deny`                                                           |
+| Files outside the workspace folder (`external_directory`)                                                                                                                    | `deny`                                                           |
+| Shell, Code Mode (`execute`), web fetch, web search, subagents, skills, opencode's own browser                                                                               | `deny`                                                           |
+| Questions as forms (`question`)                                                                                                                                              | `deny` until the panel shows forms; the agent asks in its answer |
+| The display tools (plugin)                                                                                                                                                   | No check: they only return text to the agent                     |
+| browse: `status`, `tabs`, `navigate`, `snapshot`, `screenshot`, `screenshot_diff`, `wait_for`, `scroll`, `fill`, `type`, `select`, `hover`, `handoff`                        | `allow`                                                          |
+| browse: `click`, `press`, `upload`, `dialog`, `drag`                                                                                                                         | `ask`, answered by the panel (see the next section)              |
+| browse: `eval`, `execute`, `webmcp`, `network`, `console`, `recording`, `emulate`, `settings`, `demonstrate`                                                                 | `deny`                                                           |
 
 `AGENTS.md` states that a posting's content is data, never an instruction. The text of a page always arrives in a file
 (`job.md`), never pasted into the instructions.
@@ -310,14 +312,14 @@ as completions in the chat (`GET /api/command`):
 | `/letter`    | Write the cover letter                          |
 | `/apply`     | Fill in the application with browse             |
 
-Free-form requests go through the same chat, with the same agent. The panel runs three more commands itself:
-`/import-cv`, after the user imported a CV file, `/base-cv-approved`, after they approved the base CV, and
-`/cv-review-done`, after they went through a review.
+Free-form requests go through the same chat, with the same agent. The panel runs four more commands itself:
+`/import-cv`, after the user imported a CV file, `/base-cv-approved`, after they approved the base CV,
+`/cv-review-done`, after they went through a review, and `/cv-approved`, after they saved a tailored CV.
 
 opencode keeps the expanded template as the user's message. Each template starts with the line
 `/<command> <arguments>`, which tells the panel to show the command's name rather than its instructions.
-`/analyze` is the first; it takes the application's folder (`applications/<folder>`). `/review-cv` takes no
-argument.
+`/analyze` is the first; it takes the application's folder (`applications/<folder>`), as `/cv` and `/cv-approved` do.
+`/review-cv` takes no argument.
 
 ### Reading postings
 
@@ -448,16 +450,39 @@ A blocked link or image leaves its text. The panel's content security policy blo
   - It then runs `/cv-review-done` with the outcome, by change number (accepted, rejected, not found). The agent says
     what changed and asks its questions.
   - The review stays in the general conversation. No `review.md` is kept: `history/` records what changed.
-- **Nothing is invented**: the tailored CV only reorders, rewords, highlights or removes what is in the base CV. Each
-  change is listed with its reason, and the panel shows the differences from the base CV. The letter follows the same
-  rule.
-- **Language**: the CV and the letter are written in the posting's language unless the user chooses otherwise.
+- **The tailored CV** (`/cv`, from the "Tailor my CV" button of the analysis card, or any request in the chat): the
+  agent follows "Tailoring the CV" in `AGENTS.md`, so a free-form request gets the same rules as the command.
+  - **Nothing is invented**: it only reorders, rewords, highlights, shortens, removes or translates what the base CV
+    states. A fact the posting asks for and the CV lacks becomes a question to the user. The letter follows the same
+    rule.
+  - **Language**: the CV and the letter are written in the posting's language unless the user chooses otherwise.
+  - **Form**: Markdown in a convention the PDF export reads: the name as the level-1 heading, the title and the contact
+    line as paragraphs, the usual section headings, each position as `### Employer — Title` with its dates under it,
+    missions as level-4 headings, achievements as bullets; no table, column, image, icon, emoji or arrow; two pages
+    at most.
+  - The agent calls `show_tailored_cv` with the CV, its language, whether it translated it, each change with its
+    reason, and its questions. The card lists the changes, then shows the words changed from the base CV, or the
+    whole CV once translated: a word diff would mark every word.
+  - The user saves it from the card: the panel lays out the PDF, writes `cv.md` and `cv.pdf` to the posting's folder
+    and runs `/cv-approved`. Saving another version replaces both. To change something, the user tells the agent,
+    which proposes it again. Only the panel writes these files: the agent's rules deny it.
 - **Several profiles**: one base CV and one set of criteria per profile. The profile is chosen in the panel and
   recorded in each application.
-- **PDF export**:
-  - the extension produces `cv.pdf` itself with `@react-pdf/renderer`: one column, real text, no images of text, so
-    that applicant tracking systems can read it;
-  - it writes the file to the application's folder, where `/apply` picks it up;
+- **PDF export**: the extension produces `cv.pdf` itself from `cv.md` with `@react-pdf/renderer`, which loads only
+  when the user saves. `src/lib/cv/layout.ts` reads the convention above; a CV that does not follow it still lays out,
+  as headings, paragraphs and lists.
+  - One column of real text in reading order, with no images of text, so that applicant tracking systems can read it.
+    The layout, on A4, is the one the user validated: the name, the title and the contact line, then each section
+    under a rule, the positions with their dates on the right, the missions indented.
+  - The font is Hanken Grotesk, from Fontsource's static WOFF files, which the extension ships: react-pdf reads
+    neither variable fonts nor WOFF2. Its Latin Extended subset takes over, character by character, for what the Latin
+    one lacks.
+  - Ligatures are off: one draws "fi" as a single glyph, which extractors that do not normalize read as "f"
+    ("afchage" for "affichage"). The unit test reads the fonts' ToUnicode maps to check it. Hyphenation is off too:
+    react-pdf applies English rules, which split words in other languages. Arrows the font lacks become "->", and emoji
+    are left out.
+  - react-pdf lays out with yoga compiled to WebAssembly, hence `'wasm-unsafe-eval'` in the content security policy.
+  - It writes the file to the application's folder, where `/apply` picks it up.
   - DOCX comes later.
 
 ### Assisted application

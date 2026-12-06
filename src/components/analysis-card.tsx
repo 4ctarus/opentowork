@@ -1,12 +1,14 @@
 import type { ReactNode } from 'react'
 
 import { i18n } from '#i18n'
-import { CheckmarkFilled, CircleDash, Help, Icon, Misuse } from '@/components/lime/icon'
+import { CheckmarkFilled, CircleDash, Help, Icon, MagicWand, Misuse } from '@/components/lime/icon'
 import { Badge, type BadgeProps } from '@/components/lime/ui/badge'
+import { Button } from '@/components/lime/ui/button'
 import {
   Card,
   CardContent,
   CardDescription,
+  CardFooter,
   CardHeader,
   CardTitle,
 } from '@/components/lime/ui/card'
@@ -88,8 +90,19 @@ function List({ title, items }: { title: string; items: string[] }) {
   )
 }
 
-/** The evaluation of a posting, from `opentowork_show_analysis`. The panel computes the score, not the model. */
-export function AnalysisCard({ analysis }: { analysis: Analysis }) {
+/**
+ * The evaluation of a posting, from `opentowork_show_analysis`. The panel computes the score, not the model. In the
+ * posting's conversation, the user can have their CV tailored to it from here.
+ */
+export function AnalysisCard({
+  analysis,
+  onTailor,
+  busy = false,
+}: {
+  analysis: Analysis
+  onTailor?: () => void
+  busy?: boolean
+}) {
   const score = computeMatchScore(analysis.criteria)
   const { job } = analysis
 
@@ -170,6 +183,14 @@ export function AnalysisCard({ analysis }: { analysis: Analysis }) {
           <List title={i18n.t('analysis.gaps')} items={analysis.gaps} />
           <List title={i18n.t('analysis.questions')} items={analysis.questions} />
         </CardContent>
+        {onTailor && (
+          <CardFooter>
+            <Button size="sm" variant="outline" disabled={busy} onClick={onTailor}>
+              <Icon icon={MagicWand} />
+              {i18n.t('analysis.tailor')}
+            </Button>
+          </CardFooter>
+        )}
       </Card>
     </section>
   )

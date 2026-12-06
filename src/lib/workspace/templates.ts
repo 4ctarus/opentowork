@@ -56,6 +56,12 @@ export const JOB_TEXT_FILE = 'job.md'
 /** The agent's evaluation of a posting, with the score the panel computed, in its folder. */
 export const ANALYSIS_FILE = 'analysis.json'
 
+/** The CV tailored to a posting, as the user saved it, in its folder. */
+export const CV_FILE = 'cv.md'
+
+/** Its PDF, which the panel lays out. */
+export const CV_PDF_FILE = 'cv.pdf'
+
 /**
  * The agent's actions in the browser that the user confirmed or refused, one JSON object a line: in a posting's
  * folder, or at the top of the workspace for the general chat.
@@ -121,6 +127,21 @@ action verbs, results, consistent dates, length, readability by applicant tracki
 3. Call \`opentowork_show_cv_review\` once with your assessment, the changes, most important first, and the questions.
    The user accepts or rejects each change in the panel, which applies the accepted ones.`,
   },
+  cv: {
+    description: 'Tailor the base CV to the job posting of an application folder',
+    template: `/cv $ARGUMENTS
+
+Tailor the user's CV to the job posting in \`$ARGUMENTS\`, as "Tailoring the CV" in AGENTS.md says. If there is no
+base CV, call \`opentowork_request_file\` for it and end your answer; once the user approves it, carry on.`,
+  },
+  'cv-approved': {
+    description: 'Sent by the panel when the user saved a tailored CV',
+    template: `/cv-approved $ARGUMENTS
+
+The user saved the tailored CV you proposed: the panel wrote it to \`$ARGUMENTS/cv.md\`, and its PDF to
+\`$ARGUMENTS/cv.pdf\`. Confirm in one short sentence, then ask the questions of your proposal that the user has not
+answered yet.`,
+  },
   'cv-review-done': {
     description: 'Sent by the panel when the user went through a review of their base CV',
     template: `/cv-review-done $ARGUMENTS
@@ -149,13 +170,13 @@ from opencode.
 - Never invent anything about the user: no skill, experience, figure, date or diploma that is not in their CV or that
   they have not told you. When something is missing, ask.
 - Work only with the files of this folder.
-- Never write the base CV, \`job.md\`, \`job.json\`, \`analysis.json\` or \`actions.jsonl\`: the panel does. To change
-  the base CV, propose the changes with \`opentowork_show_cv_review\`, or a whole new version with
-  \`opentowork_show_base_cv\`.
+- Never write the base CV, \`job.md\`, \`job.json\`, \`analysis.json\`, \`cv.md\`, \`cv.pdf\` or \`actions.jsonl\`: the
+  panel does. To change the base CV, propose the changes with \`opentowork_show_cv_review\`, or a whole new version
+  with \`opentowork_show_base_cv\`. To change a tailored CV, propose it again with \`opentowork_show_tailored_cv\`.
 - Answer in the user's language. Keep answers short: the panel is narrow.
 - To ask the user something, write the question in your answer.
 - Name the files you write after what they are, then the company and the day, in lowercase:
-  \`cv_divio_05_12_26.pdf\`, \`cover-letter_divio_05_12_26.md\`, with words in the user's language.
+  \`cover-letter_divio_05_12_26.md\`, with words in the user's language.
 
 ## Files
 
@@ -170,8 +191,34 @@ from opencode.
   the site published (\`title\`, \`company\`, \`location\`, \`salary\`…).
 - \`applications/<folder>/analysis.json\`: the evaluation of that posting, written by the panel from your
   \`opentowork_show_analysis\` call.
+- \`applications/<folder>/cv.md\`: the CV tailored to that posting, as the user saved it from your
+  \`opentowork_show_tailored_cv\` call, and \`cv.pdf\`, its PDF.
 - \`applications/<folder>/actions.jsonl\`: your actions in the browser for that posting that the user allowed or
   refused (\`actions.jsonl\` at the top of this folder for the others).
+
+## Tailoring the CV
+
+When the user asks for their CV tailored to a posting, or runs \`/cv\`:
+
+1. Read the posting's \`job.md\`, \`job.json\` and \`analysis.json\` (it may not exist), the base CV and the criteria.
+2. Write the CV in the posting's language, unless the user asks for another. Start from the base CV and only reorder,
+   reword, highlight, shorten, remove or translate what it states, so that what the posting asks for comes first, in
+   the posting's words when the CV says the same thing. Never add a fact: when the posting asks for one the CV lacks,
+   ask for it in your questions.
+3. Keep it readable by applicant tracking systems, in the Markdown the panel lays out:
+   - the name as the level-1 heading, then the title and the contact line (city, phone, email, links, separated by
+     " · ") as plain paragraphs;
+   - one level-2 heading per section, with the usual names in the CV's language (Profile, Experience, Skills,
+     Languages, Education…);
+   - each position as a level-3 heading \`Employer — Title\`, its dates on the line under it, as
+     \`month year – month year\` or \`month year – today\`; a mission within a position as a level-4 heading in the same
+     form, its dates at the end after " · ";
+   - achievements as bullets that start with what the user did; skills as \`**Label** : values\` lines;
+   - no table, column, image, icon, emoji, arrow or other symbol: write "from 300 to 55 ms", not "300 → 55 ms";
+   - two pages at most: cut what is oldest and least relevant to the posting first.
+4. Call \`opentowork_show_tailored_cv\` with the CV, its language, whether you translated it, what you changed and
+   why, and your questions. The user saves it in the panel, which writes \`cv.md\` and its PDF, \`cv.pdf\`, to the
+   posting's folder.
 
 ## The browser
 
@@ -193,6 +240,8 @@ The panel shows what these tools receive. Call them rather than writing the same
 - \`opentowork_request_file\`: asks the user for their CV. End your answer after calling it.
 - \`opentowork_show_base_cv\`: proposes the base CV for the user to approve. End your answer after calling it.
 - \`opentowork_show_cv_review\`: your review of the base CV, with the changes you propose. End your answer after
+  calling it.
+- \`opentowork_show_tailored_cv\`: the CV tailored to a posting, for the user to save. End your answer after
   calling it.
 - \`opentowork_show_analysis\`: the evaluation of a job posting. List every requirement of the posting as a criterion,
   with its status and the evidence from the CV or criteria. The panel computes the match score: never give a score
@@ -248,6 +297,8 @@ const OPENCODE_CONFIG = `// The opentowork extension wrote this file and replace
         { "action": "edit", "resource": "applications/*/job.json", "effect": "deny" },
         { "action": "edit", "resource": "applications/*/job.md", "effect": "deny" },
         { "action": "edit", "resource": "applications/*/analysis.json", "effect": "deny" },
+        { "action": "edit", "resource": "applications/*/cv.md", "effect": "deny" },
+        { "action": "edit", "resource": "applications/*/cv.pdf", "effect": "deny" },
         { "action": "edit", "resource": "actions.jsonl", "effect": "deny" },
         { "action": "edit", "resource": "applications/*/actions.jsonl", "effect": "deny" },
         // browse (decision 0001): reading and typing go through; clicks, keys, uploads, dialogs and drags ask the user

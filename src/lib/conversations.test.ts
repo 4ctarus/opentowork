@@ -71,7 +71,7 @@ function folders(tree: Record<string, WorkspaceEntry[]>) {
 }
 
 describe('conversationDocuments', () => {
-  it("lists a posting's folder, its subfolders included, the posting and analysis first", async () => {
+  it("lists a posting's folder, its subfolders included, the panel's files first", async () => {
     const folder = 'applications/2026-12-05-acme-qa'
     const documents = await conversationDocuments(
       folders({
@@ -81,6 +81,8 @@ describe('conversationDocuments', () => {
           { path: `${folder}/analysis.json`, type: 'file' },
           { path: `${folder}/job.json`, type: 'file' },
           { path: `${folder}/job.md`, type: 'file' },
+          { path: `${folder}/cv.pdf`, type: 'file' },
+          { path: `${folder}/cv.md`, type: 'file' },
           { path: `${folder}/actions.jsonl`, type: 'file' },
         ],
         [`${folder}/tailored`]: [{ path: `${folder}/tailored/cv.md`, type: 'file' }],
@@ -91,6 +93,8 @@ describe('conversationDocuments', () => {
       ['job.md', 'posting'],
       ['job.json', 'posting-details'],
       ['analysis.json', 'analysis'],
+      ['cv.md', 'tailored-cv'],
+      ['cv.pdf', 'tailored-cv'],
       ['actions.jsonl', 'actions'],
       ['notes.md', 'file'],
       ['cv.md', 'file'],
@@ -207,6 +211,7 @@ describe('documentFileName', () => {
   const words = {
     posting: 'offre',
     analysis: 'analyse',
+    cv: 'cv',
     actions: 'actions',
     baseCv: 'cv-base',
     importedCv: 'cv-importe',
@@ -223,6 +228,8 @@ describe('documentFileName', () => {
         document(`${folder}/job.md`, 'posting'),
         document(`${folder}/job.json`, 'posting-details'),
         document(`${folder}/analysis.json`, 'analysis'),
+        document(`${folder}/cv.md`, 'tailored-cv'),
+        document(`${folder}/cv.pdf`, 'tailored-cv'),
         document(`${folder}/actions.jsonl`, 'actions'),
         document(`${folder}/cv_acme_05_12_26.pdf`, 'file'),
       ].map((each) => documentFileName(each, posting, words)),
@@ -230,6 +237,8 @@ describe('documentFileName', () => {
       'offre_societe-generale-co_05_12_26.md',
       'offre_societe-generale-co_05_12_26.json',
       'analyse_societe-generale-co_05_12_26.json',
+      'cv_societe-generale-co_05_12_26.md',
+      'cv_societe-generale-co_05_12_26.pdf',
       'actions_societe-generale-co_05_12_26.jsonl',
       'cv_acme_05_12_26.pdf',
     ])

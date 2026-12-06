@@ -18,6 +18,8 @@ import {
   baseCvReplacedAt,
   type CommandName,
   CRITERIA,
+  CV_FILE,
+  CV_PDF_FILE,
   isBaseCvSource,
   JOB_FILE,
   JOB_TEXT_FILE,
@@ -57,6 +59,7 @@ export type DocumentKind =
   | 'posting'
   | 'posting-details'
   | 'analysis'
+  | 'tailored-cv'
   | 'actions'
   | 'base-cv'
   | 'imported-cv'
@@ -99,8 +102,9 @@ export async function conversationDocuments(
   application?: Pick<ApplicationRecord, 'folder'>,
 ): Promise<ConversationDocument[]> {
   if (application) {
-    const files = await listFiles(list, applicationPath(application.folder), MAX_DEPTH)
-    return files.map(applicationDocument).toSorted(byKindThenName)
+    const folder = applicationPath(application.folder)
+    const files = await listFiles(list, folder, MAX_DEPTH)
+    return files.map((path) => applicationDocument(folder, path)).toSorted(byKindThenName)
   }
   const [profile, history] = await Promise.all([list(PROFILE), list(BASE_CV_HISTORY)])
   return [...(profile ?? []), ...(history ?? [])]
@@ -130,6 +134,7 @@ function fileName(path: string): string {
 export interface FileNameWords {
   posting: string
   analysis: string
+  cv: string
   actions: string
   baseCv: string
   importedCv: string
@@ -152,6 +157,7 @@ const FILE_NAME_WORDS = {
   posting: 'posting',
   'posting-details': 'posting',
   analysis: 'analysis',
+  'tailored-cv': 'cv',
   actions: 'actions',
   'base-cv': 'baseCv',
   'imported-cv': 'importedCv',
@@ -185,18 +191,22 @@ export function documentFileName(
   return [words[FILE_NAME_WORDS[document.kind]], ...details].filter(Boolean).join('_') + extension
 }
 
-/** The files the panel writes into a posting's folder. */
-const FILE_KINDS: Partial<Record<string, 'posting' | 'posting-details' | 'analysis' | 'actions'>> =
-  {
-    [JOB_TEXT_FILE]: 'posting',
-    [JOB_FILE]: 'posting-details',
-    [ANALYSIS_FILE]: 'analysis',
-    [ACTIONS_FILE]: 'actions',
-  }
+/** The files the panel writes at the top of a posting's folder, by their path in it. */
+const FILE_KINDS: Partial<Record<string, Exclude<DocumentKind, 'previous-cv'>>> = {
+  [JOB_TEXT_FILE]: 'posting',
+  [JOB_FILE]: 'posting-details',
+  [ANALYSIS_FILE]: 'analysis',
+  [CV_FILE]: 'tailored-cv',
+  [CV_PDF_FILE]: 'tailored-cv',
+  [ACTIONS_FILE]: 'actions',
+}
 
-function applicationDocument(path: string): ConversationDocument {
-  const name = fileName(path)
-  return { path, name, kind: FILE_KINDS[name] ?? 'file' }
+function applicationDocument(folder: string, path: string): ConversationDocument {
+  return {
+    path,
+    name: fileName(path),
+    kind: FILE_KINDS[path.slice(folder.length + 1)] ?? 'file',
+  }
 }
 
 function profileDocument(path: string): ConversationDocument | undefined {
@@ -212,6 +222,7 @@ const KIND_ORDER: DocumentKind[] = [
   'posting',
   'posting-details',
   'analysis',
+  'tailored-cv',
   'actions',
   'base-cv',
   'imported-cv',

@@ -6,8 +6,9 @@ any site, tailor your CV and cover letter to them, and help you apply.
 > **Status: early.** The panel pairs with opencode, prepares a workspace folder, reads the job posting in the active
 > tab and has the opentowork agent evaluate it against your base CV, shown as a card with a match score. It imports
 > your CV (PDF, Word, Markdown or text), has you approve it as your base CV, and reviews it the way a recruiter would,
-> one change at a time, for you to accept or reject. Each posting keeps its own conversation; a general chat takes any
-> other request. Tailored CVs, letters and assisted applications come next: see the
+> one change at a time, for you to accept or reject. It tailors your CV to a posting, in the posting's language, and
+> saves it with the posting in Markdown and as a PDF that applicant tracking systems read. Each posting keeps its own
+> conversation; a general chat takes any other request. Letters and assisted applications come next: see the
 > [milestones](docs/decisions/0001-architecture.md#milestones).
 
 opentowork is not affiliated with LinkedIn. The name is a nod to the "Open to Work" status.

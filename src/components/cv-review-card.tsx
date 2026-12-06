@@ -2,12 +2,14 @@ import { diffWords } from 'diff'
 import { useState } from 'react'
 
 import { i18n } from '#i18n'
+import { Questions } from '@/components/cv-cards'
+import { CvDiff } from '@/components/cv-diff'
 import { Checkmark, ChevronLeft, Close, Icon } from '@/components/lime/icon'
 import { Badge } from '@/components/lime/ui/badge'
 import { Button } from '@/components/lime/ui/button'
 import { Card, CardContent, CardFooter, CardHeader, CardTitle } from '@/components/lime/ui/card'
 import type { CvActions } from '@/lib/cv/use-cv-actions'
-import type { CvChange, CvReview, ReviewCategory, ReviewDecision } from '@/lib/display-tools/review'
+import type { CvReview, ReviewCategory, ReviewDecision } from '@/lib/display-tools/review'
 
 function categoryLabel(category: ReviewCategory): string {
   switch (category) {
@@ -28,27 +30,6 @@ function categoryLabel(category: ReviewCategory): string {
     case 'spelling':
       return i18n.t('review.categories.spelling')
   }
-}
-
-/** The words a change removes and adds. */
-function ChangeDiff({ change }: { change: CvChange }) {
-  return (
-    <p className="rounded-field bg-page p-4 text-sm whitespace-pre-wrap" data-testid="review-diff">
-      {diffWords(change.before, change.after).map((part, index) =>
-        part.removed ? (
-          <del key={index} className="bg-danger-tint text-danger-text">
-            {part.value}
-          </del>
-        ) : part.added ? (
-          <ins key={index} className="bg-success-tint text-success-text no-underline">
-            {part.value}
-          </ins>
-        ) : (
-          <span key={index}>{part.value}</span>
-        ),
-      )}
-    </p>
-  )
 }
 
 /**
@@ -87,16 +68,7 @@ export function CvReviewCard({
         </CardHeader>
         <CardContent>
           <p className="text-sm">{review.summary}</p>
-          {!answered && review.questions.length > 0 && (
-            <div>
-              <p className="text-sm font-medium">{i18n.t('review.questions')}</p>
-              <ul className="list-disc ps-4 text-sm text-fg-2">
-                {review.questions.map((question) => (
-                  <li key={question}>{question}</li>
-                ))}
-              </ul>
-            </div>
-          )}
+          {!answered && <Questions title={i18n.t('review.questions')} items={review.questions} />}
           {answered || applied ? (
             <p className="text-sm text-fg-2">{i18n.t('review.finished')}</p>
           ) : change ? (
@@ -108,7 +80,7 @@ export function CvReviewCard({
                 <Badge>{categoryLabel(change.category)}</Badge>
                 <span className="truncate text-sm text-fg-2">{change.section}</span>
               </div>
-              <ChangeDiff change={change} />
+              <CvDiff parts={diffWords(change.before, change.after)} data-testid="review-diff" />
               <p className="text-sm text-fg-2">{change.reason}</p>
             </div>
           ) : (
