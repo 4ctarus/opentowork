@@ -50,6 +50,7 @@ describe('the opencode plugin', () => {
       'request_file',
       'show_base_cv',
       'show_cv_review',
+      'show_tailored_cv',
       'suggest_follow_ups',
     ])
     for (const tool of tools)

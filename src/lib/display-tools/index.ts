@@ -1,5 +1,5 @@
 import { showAnalysisInput, computeMatchScore } from './analysis'
-import { requestFileInput, showBaseCvInput } from './cv'
+import { requestFileInput, showBaseCvInput, showTailoredCvInput } from './cv'
 import { followUpsInput } from './follow-ups'
 import { showCvReviewInput } from './review'
 
@@ -42,6 +42,13 @@ export const displayTools = {
     input: showCvReviewInput,
     result: () =>
       'The panel shows the review to the user, who goes through the changes there. Do not repeat them. End your answer now: the panel tells you which changes the user accepted.',
+  },
+  show_tailored_cv: {
+    description:
+      'Proposes the user’s CV tailored to a job posting in the opentowork panel, which shows what you changed from the base CV. The user saves it there, and the panel writes cv.md and its PDF, cv.pdf, to the posting’s folder; or they ask you for changes, and you propose it again.',
+    input: showTailoredCvInput,
+    result: () =>
+      'The panel shows the tailored CV and your changes to the user, who saves it there or asks for changes. Do not repeat them. End your answer now: the panel tells you when the user saves it.',
   },
   suggest_follow_ups: {
     description:

@@ -37,3 +37,44 @@ export const showBaseCvInput = z.object({
 })
 
 export type BaseCvProposal = z.infer<typeof showBaseCvInput>
+
+export const showTailoredCvInput = z.object({
+  markdown: z
+    .string()
+    .min(1)
+    .max(MAX_BASE_CV_LENGTH)
+    .describe(
+      'The whole tailored CV in Markdown, in the form "Tailoring the CV" in AGENTS.md gives.',
+    ),
+  language: z
+    .string()
+    .regex(/^[a-zA-Z]{2,3}(-[a-zA-Z0-9]{1,8})*$/)
+    .describe('The language the CV is written in, as a BCP 47 tag: fr, en, de-CH.'),
+  translated: z.boolean().describe('Whether the CV is in another language than the base CV.'),
+  changes: z
+    .array(
+      z.object({
+        section: z
+          .string()
+          .min(1)
+          .max(200)
+          .describe('The section the change is in, as its heading says.'),
+        change: z.string().min(1).max(500).describe('What you changed, in the user’s language.'),
+        reason: z
+          .string()
+          .min(1)
+          .max(500)
+          .describe('Why, for this posting, in one sentence, in the user’s language.'),
+      }),
+    )
+    .max(30)
+    .describe('What you changed from the base CV, most important first.'),
+  questions: z
+    .array(z.string().min(1).max(500))
+    .max(10)
+    .describe(
+      'Facts the posting asks for that the CV does not state, as questions to the user, in their language. Empty when there are none.',
+    ),
+})
+
+export type TailoredCvProposal = z.infer<typeof showTailoredCvInput>

@@ -92,9 +92,42 @@ export function RequestFileCard({
   )
 }
 
+export function sameCv(saved: string | null | undefined, markdown: string): boolean {
+  return typeof saved === 'string' && saved.trim() === markdown.trim()
+}
+
+/** The agent's questions to the user, under a card. */
+export function Questions({ title, items }: { title: string; items: string[] }) {
+  if (items.length === 0) return null
+  return (
+    <div>
+      <p className="text-sm font-medium">{title}</p>
+      <ul className="list-disc ps-4 text-sm text-fg-2">
+        {items.map((item) => (
+          <li key={item}>{item}</li>
+        ))}
+      </ul>
+    </div>
+  )
+}
+
+/** A CV in Markdown, as a card shows it. */
+export function CvMarkdown({ children }: { children: string }) {
+  return (
+    <div className="max-h-96 overflow-y-auto rounded-field bg-page p-4">
+      <Markdown
+        mode="static"
+        className="[&_h1]:text-lg [&_h2]:text-base [&_h3]:text-sm [&_h4]:text-sm"
+      >
+        {children}
+      </Markdown>
+    </div>
+  )
+}
+
 /** The base CV the agent proposes: the user reads it and approves it, or asks for changes in the chat. */
 export function BaseCvCard({ proposal, cv }: { proposal: BaseCvProposal; cv: CvActions }) {
-  const approved = typeof cv.baseCv === 'string' && cv.baseCv.trim() === proposal.markdown.trim()
+  const approved = sameCv(cv.baseCv, proposal.markdown)
   return (
     <section aria-label={i18n.t('cv.proposalLabel')}>
       <Card>
@@ -113,14 +146,7 @@ export function BaseCvCard({ proposal, cv }: { proposal: BaseCvProposal; cv: CvA
               </ul>
             </Notice>
           )}
-          <div className="max-h-96 overflow-y-auto rounded-field bg-page p-4">
-            <Markdown
-              mode="static"
-              className="[&_h1]:text-lg [&_h2]:text-base [&_h3]:text-sm [&_h4]:text-sm"
-            >
-              {proposal.markdown}
-            </Markdown>
-          </div>
+          <CvMarkdown>{proposal.markdown}</CvMarkdown>
         </CardContent>
         <CardFooter className="flex-col items-start">
           {approved ? (

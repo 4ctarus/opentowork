@@ -18,9 +18,10 @@ export default defineConfig({
     action: { default_title: '__MSG_extName__' },
     content_security_policy: {
       // The panel shows text the model wrote, which a web page may have steered: it loads no remote image, and
-      // connects only to the local opencode.
+      // connects only to the local opencode. 'wasm-unsafe-eval' compiles the layout engine of the CV's PDF
+      // (react-pdf's yoga), WebAssembly the extension ships: it allows no JavaScript eval.
       extension_pages:
-        "script-src 'self'; object-src 'self'; img-src 'self' data:; connect-src 'self' http://127.0.0.1:* http://localhost:* ws://127.0.0.1:* ws://localhost:*",
+        "script-src 'self' 'wasm-unsafe-eval'; object-src 'self'; img-src 'self' data:; connect-src 'self' http://127.0.0.1:* http://localhost:* ws://127.0.0.1:* ws://localhost:*",
     },
   },
   vite: () => ({ plugins: [tailwindcss(), opencodePluginBuild()] }),

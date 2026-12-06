@@ -99,7 +99,15 @@ export function JobSearch({
     error: cvError,
     reset: resetCv,
     review,
-  } = useCvActions({ queryKey, client, directory, sessionID, holdChat, generalChat })
+  } = useCvActions({
+    queryKey,
+    client,
+    directory,
+    folder: application?.folder,
+    sessionID,
+    holdChat,
+    generalChat,
+  })
 
   const analyze = useMutation({
     mutationFn: async (tabId: number) => {

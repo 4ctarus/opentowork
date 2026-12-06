@@ -27,6 +27,7 @@ function fileNameWords(): FileNameWords {
   return {
     posting: i18n.t('documents.fileNames.posting'),
     analysis: i18n.t('documents.fileNames.analysis'),
+    cv: i18n.t('documents.fileNames.cv'),
     actions: i18n.t('documents.fileNames.actions'),
     baseCv: i18n.t('documents.fileNames.baseCv'),
     importedCv: i18n.t('documents.fileNames.importedCv'),

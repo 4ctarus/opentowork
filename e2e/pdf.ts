@@ -1,3 +1,5 @@
+import { getDocument } from 'pdfjs-dist/legacy/build/pdf.mjs'
+
 /** A one-page PDF with one line of Helvetica text per item, as a CV exported from a word processor would have. */
 export function pdfWithLines(lines: string[]): Buffer {
   const escape = (text: string) => text.replace(/[\\()]/g, (character) => `\\${character}`)
@@ -27,4 +29,15 @@ export function pdfWithLines(lines: string[]): Buffer {
   for (const offset of offsets) pdf += `${String(offset).padStart(10, '0')} 00000 n \n`
   pdf += `trailer\n<< /Size ${objects.length + 1} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF\n`
   return Buffer.from(pdf, 'latin1')
+}
+
+/** The text of a PDF's pages, as applicant tracking systems read it. */
+export async function pdfText(bytes: Uint8Array): Promise<string> {
+  const document = await getDocument({ data: new Uint8Array(bytes) }).promise
+  const pages: string[] = []
+  for (let number = 1; number <= document.numPages; number++) {
+    const content = await (await document.getPage(number)).getTextContent()
+    pages.push(content.items.map((item) => ('str' in item ? item.str : '')).join(' '))
+  }
+  return pages.join('\n')
 }
