@@ -166,7 +166,12 @@ Ingénieure QA automatisation, 6 ans. Lyon, France.
 }
 
 /** What the stand-in agent writes, and the display tool it calls after. */
-type Reply = { words: string[]; tool?: { name: string; input: unknown; output: string } }
+type Reply = {
+  words: string[]
+  tool?: { name: string; input: unknown; output: string }
+  /** The files it reads first, by their absolute path. */
+  reads?: string[]
+}
 
 function tailoredReply(proposal: typeof TAILORED): Reply {
   return {
@@ -400,6 +405,8 @@ export async function startFakeOpencode(): Promise<FakeOpencode> {
       }
     }
 
+    for (const path of reply.reads ?? []) callTool('read', { path }).succeed(files.get(path) ?? '')
+
     if (text.includes('permission')) {
       await ask({ id: 'per_1', action: 'webfetch', resources: ['https://jobs.example/1'] })
     }
@@ -522,11 +529,16 @@ export async function startFakeOpencode(): Promise<FakeOpencode> {
         }
       const job = file(`${folder}/job.json`)
       const posting = job ? (JSON.parse(job) as { title: string; company?: string }) : undefined
-      return analysisReply(
-        posting
-          ? { ...ANALYSIS, job: { title: posting.title, company: posting.company ?? '' } }
-          : ANALYSIS,
-      )
+      return {
+        ...analysisReply(
+          posting
+            ? { ...ANALYSIS, job: { title: posting.title, company: posting.company ?? '' } }
+            : ANALYSIS,
+        ),
+        reads: [`${folder}/job.md`, 'profiles/main/base-cv.md'].map(
+          (path) => `${session.directory}/${path}`,
+        ),
+      }
     }
     if (name === 'analyze') return evaluate(text)
     if (name === 'import-cv')

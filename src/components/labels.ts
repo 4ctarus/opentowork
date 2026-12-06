@@ -1,5 +1,11 @@
 import { i18n } from '#i18n'
 import type { ApplicationRecord } from '@/lib/applications'
+import {
+  type BrowseTool,
+  type ToolCallSubject,
+  type ToolFile,
+  toolCallSubject,
+} from '@/lib/chat/tool-calls'
 import type { CardToolName } from '@/lib/display-tools'
 import type { CommandName } from '@/lib/workspace/templates'
 
@@ -36,6 +42,98 @@ export function displayToolLabel(name: CardToolName): string {
     case 'show_tailored_cv':
       return i18n.t('tools.showTailoredCv')
   }
+}
+
+function fileLabel(file: ToolFile): string {
+  switch (file.known) {
+    case 'posting':
+      return i18n.t('tools.files.posting')
+    case 'postingDetails':
+      return i18n.t('tools.files.postingDetails')
+    case 'analysis':
+      return i18n.t('tools.files.analysis')
+    case 'tailoredCv':
+      return i18n.t('tools.files.tailoredCv')
+    case 'actions':
+      return i18n.t('tools.files.actions')
+    case 'baseCv':
+      return i18n.t('tools.files.baseCv')
+    case 'importedCv':
+      return i18n.t('tools.files.importedCv')
+    case 'criteria':
+      return i18n.t('tools.files.criteria')
+    case 'instructions':
+      return i18n.t('tools.files.instructions')
+    case undefined:
+      return i18n.t('tools.files.other', [file.name])
+  }
+}
+
+function browseLabel(action: BrowseTool): string {
+  switch (action) {
+    case 'snapshot':
+      return i18n.t('tools.browse.snapshot')
+    case 'screenshot':
+      return i18n.t('tools.browse.screenshot')
+    case 'scroll':
+      return i18n.t('tools.browse.scroll')
+    case 'tabs':
+      return i18n.t('tools.browse.tabs')
+    case 'wait_for':
+      return i18n.t('tools.browse.waitFor')
+    case 'fill':
+      return i18n.t('tools.browse.fill')
+    case 'type':
+      return i18n.t('tools.browse.type')
+    case 'select':
+      return i18n.t('tools.browse.select')
+    case 'hover':
+      return i18n.t('tools.browse.hover')
+    case 'click':
+      return i18n.t('tools.browse.click')
+    case 'press':
+      return i18n.t('tools.browse.press')
+    case 'drag':
+      return i18n.t('tools.browse.drag')
+    case 'upload':
+      return i18n.t('tools.browse.upload')
+    case 'dialog':
+      return i18n.t('tools.browse.dialog')
+    case 'status':
+      return i18n.t('tools.browse.status')
+  }
+}
+
+function subjectLabel(subject: ToolCallSubject): string {
+  switch (subject.tool) {
+    case 'read':
+      return i18n.t('tools.read', [fileLabel(subject.file)])
+    case 'edit':
+      return i18n.t('tools.edit', [fileLabel(subject.file)])
+    case 'write':
+      return i18n.t('tools.write', [fileLabel(subject.file)])
+    case 'list':
+      return i18n.t('tools.list', [subject.folder])
+    case 'glob':
+      return i18n.t('tools.glob', [subject.pattern])
+    case 'grep':
+      return i18n.t('tools.grep', [subject.pattern])
+    case 'navigate':
+      return i18n.t('tools.browse.navigate', [subject.host])
+    case 'browse':
+      return browseLabel(subject.action)
+  }
+}
+
+/**
+ * What a tool call does, in words: "Reading the posting", with the file's name as the detail when the label names it
+ * otherwise. A tool the panel does not know keeps its name.
+ */
+export function toolCallLabel(name: string, input: unknown): { label: string; detail?: string } {
+  const subject = toolCallSubject(name, input)
+  if (!subject) return { label: name }
+  const file = 'file' in subject && subject.file.known ? subject.file.name : undefined
+  return { label: subjectLabel(subject), detail: file }
 }
 
 /** A conversation's title: the one the user or opencode gave it, its posting's, or the general chat's. */

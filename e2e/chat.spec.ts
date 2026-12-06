@@ -145,6 +145,10 @@ test.describe('chat with a stand-in opencode', () => {
     await card.getByRole('button', { name: 'Allow' }).click()
     await expect(card).toHaveCount(0)
     await expect(page.getByRole('region', { name: /^Analysis: / })).toBeVisible()
+    // The tool calls say what they do.
+    await expect(page.getByText('Opening jobs.example')).toBeVisible()
+    await expect(page.getByText('Reading the page')).toBeVisible()
+    await expect(page.getByText('Clicking in the page')).toBeVisible()
     expect(await actionLog(opencode, 1)).toEqual([
       expect.objectContaining({
         tool: 'click',
@@ -424,6 +428,10 @@ test.describe('analyzing the posting in the active tab, with a stand-in opencode
       await expect(card.getByTestId('match-score')).toHaveText('67%')
       await expect(page.getByText('Evaluate this posting')).toBeVisible()
       await expect(page.getByRole('button', { name: 'Analyze this posting again' })).toBeVisible()
+      // The files the agent read, in words, with their names.
+      const reads = page.locator('[data-slot="tool-call"]')
+      await expect(reads.filter({ hasText: 'Reading the posting' })).toContainText('job.md')
+      await expect(reads.filter({ hasText: 'Reading the base CV' })).toContainText('base-cv.md')
 
       const jobPath = [...opencode.files.keys()].find((path) =>
         /\/opentowork\/applications\/\d{4}-\d{2}-\d{2}-acme-senior-qa-automation-engineer\/job\.json$/.test(

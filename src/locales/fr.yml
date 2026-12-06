@@ -148,6 +148,40 @@ tools:
   showBaseCv: CV de base
   showCvReview: Revue du CV
   showTailoredCv: CV adapté
+  read: Lecture $1
+  edit: Modification $1
+  write: Écriture $1
+  list: Liste du dossier « $1 »
+  glob: Recherche des fichiers « $1 »
+  grep: Recherche de « $1 » dans les fichiers
+  files:
+    posting: de l'offre
+    postingDetails: des détails de l'offre
+    analysis: de l'analyse
+    tailoredCv: du CV adapté
+    actions: du journal des actions du navigateur
+    baseCv: du CV de base
+    importedCv: du CV importé
+    criteria: des critères de recherche
+    instructions: des instructions
+    other: de « $1 »
+  browse:
+    navigate: Ouverture de $1
+    snapshot: Lecture de la page
+    screenshot: Capture de la page
+    scroll: Défilement de la page
+    tabs: Liste des onglets
+    waitFor: Attente de la page
+    fill: Remplissage d'un champ
+    type: Saisie de texte
+    select: Choix dans une liste
+    hover: Survol d'un élément
+    click: Clic dans la page
+    press: Appui sur une touche
+    drag: Glisser-déposer d'un élément
+    upload: Envoi de fichiers
+    dialog: Réponse à la boîte de dialogue de la page
+    status: Vérification de browse
 handoff:
   title: À vous de jouer dans l'onglet
   waiting: L'agent attend que vous cliquiez sur « Continue » dans l'onglet

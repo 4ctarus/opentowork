@@ -22,7 +22,7 @@ import { ConnectionError } from '@/components/connection-error'
 import { BaseCvCard, RequestFileCard } from '@/components/cv-cards'
 import { CvReviewCard } from '@/components/cv-review-card'
 import { HandoffCard, handoffStep } from '@/components/handoff-card'
-import { commandLabel, displayToolLabel } from '@/components/labels'
+import { commandLabel, displayToolLabel, toolCallLabel } from '@/components/labels'
 import { type ApprovalChoice, ApprovalRequest } from '@/components/lime/ai/approval-request'
 import { ChatInput } from '@/components/lime/ai/chat-input'
 import { FollowUps } from '@/components/lime/ai/follow-ups'
@@ -105,12 +105,15 @@ function ToolPart({
   }
   const status: ToolCallStatus =
     part.state === 'error' ? 'failed' : part.state === 'completed' ? 'done' : 'running'
+  const { label, detail } = display
+    ? { label: displayToolLabel(display), detail: undefined }
+    : toolCallLabel(part.name, part.input)
   return (
     <ToolCall
       status={status}
-      label={display ? displayToolLabel(display) : part.name}
+      label={label}
       statusLabel={toolStatusLabel(status)}
-      detail={part.error}
+      detail={part.error ?? detail}
     />
   )
 }

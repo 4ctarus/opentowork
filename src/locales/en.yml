@@ -148,6 +148,40 @@ tools:
   showBaseCv: Base CV
   showCvReview: CV review
   showTailoredCv: Tailored CV
+  read: Reading $1
+  edit: Editing $1
+  write: Writing $1
+  list: Listing the folder “$1”
+  glob: Looking for the files “$1”
+  grep: Searching the files for “$1”
+  files:
+    posting: the posting
+    postingDetails: the posting's details
+    analysis: the analysis
+    tailoredCv: the tailored CV
+    actions: the browser actions log
+    baseCv: the base CV
+    importedCv: the imported CV
+    criteria: the search criteria
+    instructions: the instructions
+    other: “$1”
+  browse:
+    navigate: Opening $1
+    snapshot: Reading the page
+    screenshot: Taking a screenshot of the page
+    scroll: Scrolling the page
+    tabs: Listing the tabs
+    waitFor: Waiting for the page
+    fill: Filling in a field
+    type: Typing text
+    select: Choosing in a list
+    hover: Pointing at an element
+    click: Clicking in the page
+    press: Pressing a key
+    drag: Dragging an element
+    upload: Uploading files
+    dialog: Answering the page's dialog
+    status: Checking browse
 handoff:
   title: Your turn in the tab
   waiting: The agent waits until you click Continue in the tab
