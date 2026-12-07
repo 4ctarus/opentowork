@@ -94,6 +94,10 @@ browser:
     failed: 'opencode could not start browse: $1'
     needsAuth: 'browse needs authorization: $1'
     missing: browse lets the agent fill in applications in this browser. Install it, then restart opencode.
+  fileRoots:
+    powershell: 'browse uploads only files from the folders you allow. To allow your applications folder, run this command in PowerShell: it keeps the setting for your account and restarts browse.'
+    posix: "browse uploads only files from the folders you allow. To allow your applications folder, run this command in a terminal, and add the variable to your shell's profile so that browse keeps it after a restart."
+    retry: Then ask the agent to send the file again.
   autoApprove: Auto-approve minor actions
   autoApproveHint: Clicks and key presses that send nothing. Sensitive actions are always confirmed.
   scope: Where

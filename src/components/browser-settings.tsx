@@ -4,6 +4,7 @@ import { createContext, useContext, useId } from 'react'
 import { i18n } from '#i18n'
 import { Command } from '@/components/command'
 import { ConnectionError } from '@/components/connection-error'
+import { FileRootsHelp } from '@/components/file-roots-help'
 import { Radio, RadioGroup } from '@/components/lime/ui/radio'
 import { Status, type StatusName } from '@/components/lime/ui/status'
 import { Switch } from '@/components/lime/ui/switch'
@@ -188,7 +189,12 @@ export function BrowserSettings({
           onRetry={() => void status.refetch()}
         />
       ) : (
-        <BrowseState status={status.data} />
+        <>
+          <BrowseState status={status.data} />
+          {status.data.status === 'connected' && directory && (
+            <FileRootsHelp directory={directory} />
+          )}
+        </>
       )}
       <AutoApprove />
     </section>

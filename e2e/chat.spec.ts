@@ -20,6 +20,9 @@ import { pairWithRealOpencode, realOpencode } from './real-opencode'
 /** The workspace folder the panel suggests with the stand-in opencode. */
 const WORKSPACE = '/home/someone/opentowork'
 
+/** What lets browse upload the files of the stand-in's workspace. */
+const FILE_ROOTS_COMMAND = `export OPENCODE_BROWSER_FILE_ROOTS='${WORKSPACE}/applications' && browse restart`
+
 /** In the extension's page, where `page.evaluate` runs. */
 declare const chrome: typeof browser
 
@@ -192,6 +195,19 @@ test.describe('chat with a stand-in opencode', () => {
     await expect(card.getByText('button "Next" (e4)')).toBeVisible()
   })
 
+  test('shows how to let browse read the applications folder when it refuses an upload', async ({
+    page,
+  }) => {
+    await page.getByLabel('Message', { exact: true }).fill('Fill in the form and upload my CV')
+    await page.getByRole('button', { name: 'Send' }).click()
+    const card = page.getByRole('group', { name: /^Upload / })
+    await card.getByRole('button', { name: 'Allow' }).click()
+    await expect(card).toHaveCount(0)
+    await expect(page.getByText(/is outside the file roots/)).toBeVisible()
+    await expect(page.getByText(FILE_ROOTS_COMMAND)).toBeVisible()
+    await expect(page.getByText('Then ask the agent to send the file again.')).toBeVisible()
+  })
+
   test('shows in the settings whether opencode runs browse, and how to install it', async ({
     page,
   }) => {
@@ -202,6 +218,7 @@ test.describe('chat with a stand-in opencode', () => {
       .getByRole('region', { name: 'Browser actions' })
     await expect(section.getByText('Connected')).toBeVisible()
     await expect(section.getByText('browse pair')).toBeVisible()
+    await expect(section.getByText(FILE_ROOTS_COMMAND)).toBeVisible()
     await expect(
       section.getByRole('switch', { name: 'Auto-approve minor actions' }),
     ).not.toBeChecked()

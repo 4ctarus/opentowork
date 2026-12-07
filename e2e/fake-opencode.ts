@@ -432,6 +432,25 @@ export async function startFakeOpencode(): Promise<FakeOpencode> {
         )
     }
 
+    if (text.includes('upload')) {
+      const input = { tab: '7', ref: 'e5', files: `${session.directory}/applications/acme/cv.pdf` }
+      const upload = callTool('browse_upload', input)
+      const decision = await ask({
+        id: nextId('per'),
+        action: 'browse_upload',
+        resources: ['*'],
+        save: ['*'],
+        metadata: { input },
+        source: { type: 'tool', messageID: message, id: upload.id },
+      })
+      // browse's own file roots: only the temporary folder unless OPENCODE_BROWSER_FILE_ROOTS adds others.
+      upload.fail(
+        decision === 'reject'
+          ? 'The user rejected permission to use this tool'
+          : `upload: ${input.files} is outside the file roots /tmp (files not on this machine can be passed inline as { name, data } with base64 data)`,
+      )
+    }
+
     if (text.includes('hand off')) {
       const tab = /tab (\d+)/.exec(text)?.[1] ?? '7'
       callTool('browse_navigate', { tab, url: 'https://jobs.example/apply' }).succeed(

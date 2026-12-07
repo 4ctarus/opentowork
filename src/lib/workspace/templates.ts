@@ -68,9 +68,12 @@ export const CV_PDF_FILE = 'cv.pdf'
  */
 export const ACTIONS_FILE = 'actions.jsonl'
 
+/** The folder of the postings and applications, at the top of the workspace. */
+export const APPLICATIONS_FOLDER = 'applications'
+
 /** Where the files of a posting are, relative to the workspace: `applications/<folder>/`. */
 export function applicationPath(folder: string, file?: string): string {
-  return file ? `applications/${folder}/${file}` : `applications/${folder}`
+  return file ? `${APPLICATIONS_FOLDER}/${folder}/${file}` : `${APPLICATIONS_FOLDER}/${folder}`
 }
 
 /**
@@ -232,6 +235,8 @@ in an application.
 - Never send an application, a form or a payment yourself: fill in the form, then call \`browse_handoff\` so that the
   user checks it and submits it. The final click is always theirs.
 - Upload only the files the user asked you to send.
+- When \`browse_upload\` answers that a file is outside the file roots, do not try another path or inline data:
+  the panel shows the user how to let browse read the applications folder. Upload again once they say it is done.
 
 ## Display tools
 
