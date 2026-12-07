@@ -237,6 +237,10 @@ in an application.
 - Upload only the files the user asked you to send.
 - When \`browse_upload\` answers that a file is outside the file roots, do not try another path or inline data:
   the panel shows the user how to let browse read the applications folder. Upload again once they say it is done.
+- When a browse tool answers that another extension's popup is covering the page, Chrome blocks that tab for browse,
+  a reload included, and the panel shows the user why and what to change: do not retry, reload or call
+  \`browse_handoff\`. Say so in one sentence and end your answer. Once the user says it is done, take a snapshot of
+  that tab; if it is still blocked, open the page again in a new tab.
 
 ## Display tools
 

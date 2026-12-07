@@ -21,6 +21,7 @@ import { BrowseActionCard } from '@/components/browse-action-card'
 import { ConnectionError } from '@/components/connection-error'
 import { BaseCvCard, RequestFileCard } from '@/components/cv-cards'
 import { CvReviewCard } from '@/components/cv-review-card'
+import { ExtensionPopupHelp } from '@/components/extension-popup-help'
 import { FileRootsHelp } from '@/components/file-roots-help'
 import { HandoffCard, handoffStep } from '@/components/handoff-card'
 import { commandLabel, displayToolLabel, toolCallLabel } from '@/components/labels'
@@ -40,6 +41,7 @@ import { Markdown } from '@/components/markdown'
 import { Notice } from '@/components/notice'
 import { TailoredCvCard } from '@/components/tailored-cv-card'
 import { type BrowseRequest, browseRequest } from '@/lib/browse/actions'
+import { blockedByExtensionPopup } from '@/lib/browse/extension-popup'
 import { uploadOutsideFileRoots } from '@/lib/browse/file-roots'
 import { isHandoff, waitingHandoffs } from '@/lib/browse/handoff'
 import { answerRequest } from '@/lib/browse/log'
@@ -68,11 +70,14 @@ function ToolPart({
   answered,
   cv,
   directory,
+  extensionPopupHelp,
 }: {
   part: Extract<ChatPart, { type: 'tool' }>
   answered: boolean
   cv: CvActions
   directory: string
+  /** The latest step of the message that another extension's frame blocked: explains it. */
+  extensionPopupHelp: boolean
 }) {
   if (isHandoff(part)) {
     const step = handoffStep(part)
@@ -127,6 +132,13 @@ function ToolPart({
         <FileRootsHelp directory={directory} retry />
       </div>
     )
+  if (extensionPopupHelp)
+    return (
+      <div className="flex flex-col gap-3">
+        {call}
+        <ExtensionPopupHelp />
+      </div>
+    )
   return call
 }
 
@@ -179,6 +191,10 @@ function ChatMessageView({
   // The follow-ups show under the latest answer.
   const parts = message.parts.filter((part) => !isFollowUps(part))
   if (parts.length === 0) return null
+  // Another extension's frame fails every browse call in the tab until the user acts: one explanation is enough.
+  const blocked = parts.findLast(
+    (part) => part.type === 'tool' && blockedByExtensionPopup(part.name, part.error),
+  )?.id
   if (message.role === 'user') {
     // A command's message is its whole template: the panel shows what the user asked.
     const command = commandOfChatMessage(message)
@@ -213,7 +229,13 @@ function ChatMessageView({
             case 'tool':
               return (
                 <div key={part.id} data-step={part.id}>
-                  <ToolPart part={part} answered={answered} cv={cv} directory={directory} />
+                  <ToolPart
+                    part={part}
+                    answered={answered}
+                    cv={cv}
+                    directory={directory}
+                    extensionPopupHelp={part.id === blocked}
+                  />
                 </div>
               )
           }

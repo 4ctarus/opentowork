@@ -98,6 +98,10 @@ browser:
     powershell: 'browse uploads only files from the folders you allow. To allow your applications folder, run this command in PowerShell: it keeps the setting for your account and restarts browse.'
     posix: "browse uploads only files from the folders you allow. To allow your applications folder, run this command in a terminal, and add the variable to your shell's profile so that browse keeps it after a restart."
     retry: Then ask the agent to send the file again.
+  extensionPopup:
+    why: Another extension put a window in this page, often a password manager such as Proton Pass, 1Password or Bitwarden, even when nothing shows. While it is there, Chrome stops browse from acting in the tab.
+    fix: To keep it out, open that extension's details in Chrome's extensions and set its site access to “On click”. It then runs on a page only after you click its icon. Then ask the agent to go on.
+    open: Open Chrome's extensions
   autoApprove: Auto-approve minor actions
   autoApproveHint: Clicks and key presses that send nothing. Sensitive actions are always confirmed.
   scope: Where

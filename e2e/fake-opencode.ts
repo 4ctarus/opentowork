@@ -208,6 +208,10 @@ const FORM_SNAPSHOT = [
   '  - button "Submit application" [ref=e6]',
 ].join('\n')
 
+/** What browse answers while another extension's frame is in the tab's page. */
+const EXTENSION_POPUP =
+  "Another extension's popup (a password manager, maybe) is covering the page in tab 7, and Chrome blocks browse from the tab while it's open. Ask the user to finish or dismiss it in the browser (or use the handoff tool), then retry. The tab is still yours."
+
 /** The next requests the stand-in suggests. */
 export const FOLLOW_UPS = ['Tailor my CV to this posting', 'Write the cover letter']
 
@@ -449,6 +453,11 @@ export async function startFakeOpencode(): Promise<FakeOpencode> {
           ? 'The user rejected permission to use this tool'
           : `upload: ${input.files} is outside the file roots /tmp (files not on this machine can be passed inline as { name, data } with base64 data)`,
       )
+    }
+
+    if (text.includes('blocked')) {
+      callTool('browse_snapshot', { tab: '7' }).fail(EXTENSION_POPUP)
+      callTool('browse_screenshot', { tab: '7' }).fail(EXTENSION_POPUP)
     }
 
     if (text.includes('hand off')) {

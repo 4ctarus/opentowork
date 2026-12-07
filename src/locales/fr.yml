@@ -98,6 +98,10 @@ browser:
     powershell: "browse n'envoie que les fichiers des dossiers que vous autorisez. Pour autoriser le dossier de vos candidatures, lancez cette commande dans PowerShell : elle garde ce réglage pour votre compte et redémarre browse."
     posix: "browse n'envoie que les fichiers des dossiers que vous autorisez. Pour autoriser le dossier de vos candidatures, lancez cette commande dans un terminal, et ajoutez la variable au profil de votre shell pour que browse la garde après un redémarrage."
     retry: Demandez ensuite à l'agent d'envoyer à nouveau le fichier.
+  extensionPopup:
+    why: "Une autre extension a mis une fenêtre dans cette page, souvent un gestionnaire de mots de passe comme Proton Pass, 1Password ou Bitwarden, même quand rien ne s'affiche. Tant qu'elle y est, Chrome empêche browse d'agir dans l'onglet."
+    fix: "Pour l'en empêcher, ouvrez les détails de cette extension dans les extensions de Chrome et réglez son accès aux sites sur « En cas de clic ». Elle ne s'exécute alors sur une page qu'après un clic sur son icône. Demandez ensuite à l'agent de continuer."
+    open: Ouvrir les extensions de Chrome
   autoApprove: Approuver automatiquement les actions mineures
   autoApproveHint: Les clics et les touches qui n'envoient rien. Les actions sensibles sont toujours confirmées.
   scope: Où
