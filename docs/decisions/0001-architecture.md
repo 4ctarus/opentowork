@@ -79,8 +79,9 @@ drives the browser.
   - Vite+ (`vp lint`, `vp fmt`, `vp test`: oxlint, oxfmt and Vitest), Playwright for end-to-end tests.
   - Interface: React 19, Tailwind 4, the [Lime](https://design.how/systems/lime) design system on Base UI (MIT,
     components and tokens copied into the repository, its chat components included), Carbon icons, Hanken Grotesk
-    bundled with the extension, Streamdown for Markdown as it streams. Lime replaced shadcn/ui and
-    [AI Elements](https://elements.ai-sdk.dev), whose conversation component remains, changed to scroll the page.
+    and OpenMono (for commands, paths and code) bundled with the extension, Streamdown for Markdown as it streams.
+    Lime replaced shadcn/ui and [AI Elements](https://elements.ai-sdk.dev), whose conversation component remains,
+    changed to scroll the page.
   - Data: TanStack Query for requests to opencode, Zod for every schema.
   - The opencode client is typed from opencode's `/openapi.json`, kept in `opencode/` (openapi-typescript and
     openapi-fetch). The event stream is read with `eventsource-parser` over `fetch`, because `EventSource` cannot send

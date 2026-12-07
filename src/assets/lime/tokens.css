@@ -88,7 +88,7 @@
   --glow-success-to-press: #157038;
   --font-sans:
     'Hanken Grotesk Variable', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
-  --font-mono: ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
+  --font-mono: 'OpenMono', ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
   --text-xs: 12px;
   --text-sm: 14px;
   --text-base: 16px;

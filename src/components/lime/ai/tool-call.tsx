@@ -11,6 +11,7 @@ type ToolCallProps = Omit<React.ComponentProps<'output'>, 'children'> & {
   label: string
   /** The status in words, for screen readers. */
   statusLabel: string
+  /** What the call works on, a file name, in mono; once it failed, its message. */
   detail?: string
 }
 
@@ -48,7 +49,7 @@ function ToolCall({ status, label, statusLabel, detail, className, ...props }: T
             // A failure's message is read in full, under the label.
             status === 'failed'
               ? 'basis-full ps-6.5 break-words whitespace-pre-wrap text-fg-2'
-              : 'flex-1 truncate text-end text-fg-3',
+              : 'flex-1 truncate text-end font-mono text-fg-3',
           )}
         >
           {detail}
