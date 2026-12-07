@@ -498,6 +498,13 @@ A blocked link or image leaves its text. The panel's content security policy blo
 - **The tab**: the agent opens the application page with `navigate`, in a group of its own, limited to the origin of
   the posting and of its applicant tracking system (`allowedOrigins`). The user can also lend the open tab with
   browse's button.
+- **Other extensions' frames**: Chrome refuses browse a tab while another extension's frame is in its page, and
+  password managers (Proton Pass, 1Password, Bitwarden…) put theirs in forms, often as soon as the form opens, sometimes
+  without showing anything. browse then fails every action in that tab, a reload included ("Another extension's popup
+  … is covering the page"), and closing the window does not always free it. Under the latest step of a message that
+  failed so, the panel explains it and how to keep that extension out of pages: its site access set to "On click", in
+  Chrome's extensions, which a button opens. The agent does not retry: it waits for the user, then opens the page again
+  in a new tab if the tab is still blocked.
 - **Filling in** relies on `answers.md` and the application's files. For a question with no known answer, the agent
   asks the user, then offers to add the answer to `answers.md`.
 - **The agent hands control back** (`handoff`) for a login, a 2FA prompt, a CAPTCHA, a salary question or a legal
@@ -580,6 +587,12 @@ library (i18next).
 7. **The toolbar button and `activeTab`**: does opening the panel from `action.onClicked` let it read the tab? Not
    verified: Playwright cannot click the toolbar button. The end-to-end tests read a site the extension already has
    access to (`127.0.0.1`) and check the message shown without access.
+
+8. **Password managers**: can browse act in a form a password manager has put its frame in?
+   - _Seen on 2026-12-06 with browse 0.3.1 and Proton Pass:_ no. In three applications (Ashby, Welcome to the Jungle,
+     Homerun), 10 calls failed: 7 snapshots, a fill, a screenshot and a reload, most right after the form opened. The
+     three handoffs that asked the user to close the window ended "continued", and the next call was still blocked; once
+     the user saw nothing over the form. The tab was freed later, without a cause the logs show.
 
 ## Consequences
 

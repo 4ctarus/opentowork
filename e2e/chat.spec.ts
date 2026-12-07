@@ -208,6 +208,19 @@ test.describe('chat with a stand-in opencode', () => {
     await expect(page.getByText('Then ask the agent to send the file again.')).toBeVisible()
   })
 
+  test('explains once that another extension blocks browse from the tab', async ({
+    page,
+    context,
+  }) => {
+    await page.getByLabel('Message', { exact: true }).fill('Read the blocked form')
+    await page.getByRole('button', { name: 'Send' }).click()
+    await expect(page.getByText(/Another extension's popup/)).toHaveCount(2)
+    await expect(page.getByText(/often a password manager/)).toHaveCount(1)
+    const extensions = context.waitForEvent('page')
+    await page.getByRole('button', { name: "Open Chrome's extensions" }).click()
+    expect((await extensions).url()).toMatch(/^chrome:\/\/extensions/)
+  })
+
   test('shows in the settings whether opencode runs browse, and how to install it', async ({
     page,
   }) => {

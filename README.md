@@ -22,7 +22,8 @@ opentowork is not affiliated with LinkedIn. The name is a nod to the "Open to Wo
   provider.
 - **[browse](https://github.com/anomalyco/browse)**, optional, lets the agent fill in application forms in your
   browser. The panel asks you before each click, key press, upload or dialog answer, and shows which element it is on.
-  You always submit the application yourself.
+  You always submit the application yourself. A password manager can block it on some forms: the panel then says which
+  setting keeps it out.
 
 The design and its reasons are in [decision 0001](docs/decisions/0001-architecture.md).
 
