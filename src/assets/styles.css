@@ -12,6 +12,20 @@
 @import './lime/base.css';
 @import './lime/styles.css';
 
+/*
+ * OpenMono 1.001 (https://openmono.com, OFL 1.1, see openmono/OFL.txt), Lime's --font-mono: the commands, paths, URLs
+ * and code the user reads or copies. Only its Regular, subset to Latin, punctuation, arrows and box drawing, and
+ * without its `calt` ligatures, which would redraw the `//` and `->` of a URL or a command:
+ * pyftsubset OpenMono-Regular.woff2 --flavor=woff2 --layout-features-=calt --unicodes=U+0000-017F,U+0192,U+0218-021B,U+02C6-02DD,U+0300-036F,U+1E9E,U+2000-206F,U+20AC,U+20B9,U+2122,U+2190-2199,U+21B5,U+2212,U+2215,U+2248,U+2260,U+2264-2265,U+2500-257F,U+25A0-25CF,U+2713,U+2717,U+FEFF,U+FFFD
+ */
+@font-face {
+  font-family: 'OpenMono';
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url('./openmono/OpenMono-Regular.woff2') format('woff2');
+}
+
 @source '../../node_modules/streamdown/dist/*.js';
 
 /*
