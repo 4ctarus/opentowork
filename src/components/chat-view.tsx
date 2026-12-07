@@ -21,6 +21,7 @@ import { BrowseActionCard } from '@/components/browse-action-card'
 import { ConnectionError } from '@/components/connection-error'
 import { BaseCvCard, RequestFileCard } from '@/components/cv-cards'
 import { CvReviewCard } from '@/components/cv-review-card'
+import { FileRootsHelp } from '@/components/file-roots-help'
 import { HandoffCard, handoffStep } from '@/components/handoff-card'
 import { commandLabel, displayToolLabel, toolCallLabel } from '@/components/labels'
 import { type ApprovalChoice, ApprovalRequest } from '@/components/lime/ai/approval-request'
@@ -39,6 +40,7 @@ import { Markdown } from '@/components/markdown'
 import { Notice } from '@/components/notice'
 import { TailoredCvCard } from '@/components/tailored-cv-card'
 import { type BrowseRequest, browseRequest } from '@/lib/browse/actions'
+import { uploadOutsideFileRoots } from '@/lib/browse/file-roots'
 import { isHandoff, waitingHandoffs } from '@/lib/browse/handoff'
 import { answerRequest } from '@/lib/browse/log'
 import type { ChatsAction } from '@/lib/chat/chats'
@@ -65,10 +67,12 @@ function ToolPart({
   part,
   answered,
   cv,
+  directory,
 }: {
   part: Extract<ChatPart, { type: 'tool' }>
   answered: boolean
   cv: CvActions
+  directory: string
 }) {
   if (isHandoff(part)) {
     const step = handoffStep(part)
@@ -108,7 +112,7 @@ function ToolPart({
   const { label, detail } = display
     ? { label: displayToolLabel(display), detail: undefined }
     : toolCallLabel(part.name, part.input)
-  return (
+  const call = (
     <ToolCall
       status={status}
       label={label}
@@ -116,6 +120,14 @@ function ToolPart({
       detail={part.error ?? detail}
     />
   )
+  if (status === 'failed' && uploadOutsideFileRoots(part.name, part.error))
+    return (
+      <div className="flex flex-col gap-3">
+        {call}
+        <FileRootsHelp directory={directory} retry />
+      </div>
+    )
+  return call
 }
 
 function toolStatusLabel(status: ToolCallStatus): string {
@@ -156,11 +168,13 @@ function ChatMessageView({
   message,
   answered,
   cv,
+  directory,
 }: {
   message: ChatMessage
   /** The user sent a message after this one. */
   answered: boolean
   cv: CvActions
+  directory: string
 }) {
   // The follow-ups show under the latest answer.
   const parts = message.parts.filter((part) => !isFollowUps(part))
@@ -199,7 +213,7 @@ function ChatMessageView({
             case 'tool':
               return (
                 <div key={part.id} data-step={part.id}>
-                  <ToolPart part={part} answered={answered} cv={cv} />
+                  <ToolPart part={part} answered={answered} cv={cv} directory={directory} />
                 </div>
               )
           }
@@ -403,6 +417,7 @@ export function ChatView({
               message={message}
               answered={index < lastUserMessage}
               cv={cv}
+              directory={directory}
             />
           ))
         )}

@@ -488,8 +488,13 @@ A blocked link or image leaves its text. The panel's content security policy blo
 
 ### Assisted application
 
-- **Prerequisites**: `/apply` needs browse, installed and paired, and a CV and letter ready. The `applications/`
-  folder is added to the folders browse may read (`OPENCODE_BROWSER_FILE_ROOTS`), so that files can be uploaded.
+- **Prerequisites**: `/apply` needs browse, installed and paired, and a CV and letter ready, and the `applications/`
+  folder among the folders browse may read, so that files can be uploaded. browse reads its file roots when its relay
+  starts: the temporary folder, plus those of `OPENCODE_BROWSER_FILE_ROOTS` in the relay's environment. The panel
+  cannot set it, so the browse settings, and any upload browse refuses for that reason, show the command that does:
+  on Windows, a PowerShell line that keeps the variable for the user's account and runs `browse restart`; elsewhere,
+  `export` and `browse restart`, and the user adds the variable to their shell's profile. The agent does not look
+  for another way: it waits for the user.
 - **The tab**: the agent opens the application page with `navigate`, in a group of its own, limited to the origin of
   the posting and of its applicant tracking system (`allowedOrigins`). The user can also lend the open tab with
   browse's button.
@@ -556,10 +561,12 @@ library (i18next).
      `.opencode/opencode.jsonc`) and its `agents` key, and picks up changes by itself within a second; the reload is
      only a fallback (see "Workspace folder").
 5. **Uploads**: can browse upload `cv.pdf` from a folder added to `OPENCODE_BROWSER_FILE_ROOTS`?
-   - _Verified on 2026-12-05 with browse 0.3.1 and opencode 2.4.2:_ yes, without setting
-     `OPENCODE_BROWSER_FILE_ROOTS`: `browse_upload` put a PDF from a folder in the user's home into a file input, given
-     the ref the snapshot showed for it (`button "CV (PDF)"`). browse copied it in (`via: copy`, at most 50 MB per
-     call), and the page received it whole.
+   - _Verified on 2026-12-06 with browse 0.3.1 and opencode 2.4.2:_ without the variable, the only file root is the
+     temporary folder, wherever the relay starts, and `browse_upload` refuses a file of the workspace ("is outside the
+     file roots"). The roots are the relay's: the variable set for a CLI call to a running relay changes nothing, and a
+     relay started with it adds its folders to the temporary one. The note of 2026-12-05, which said an upload from a
+     folder in the user's home worked without the variable, did not hold. browse copies files in (`via: copy`) at most
+     50 MB per call.
 6. **Action targets**: can the panel read browse's `snapshot` output from the event stream, and does a permission
    request carry the action's input (`ref`, key, file), so that a ref such as `e12` maps to its role and name? How are
    browse's tools named in permission rules?
@@ -595,5 +602,8 @@ library (i18next).
   chose, which the panel says at first launch. No telemetry. Besides the workspace, the extension keeps the list of
   analyzed postings (address, folder, title, company, session) in `chrome.storage.local`.
 - **Sites that forbid automation** are a list to maintain in the repository.
+- **browse may also write in its file roots**: screenshots, PDFs and recordings go where the agent names a path in
+  them, and the workspace's `deny` rules do not cover browse's own writes. Adding only `applications/`, not the whole
+  workspace, keeps the base CV and the agent's configuration out of reach.
 - **The name refers to LinkedIn's "Open to Work" status.** The project uses no LinkedIn logo, colors or profile frame,
   and the README and the Chrome Web Store listing say it is not affiliated with LinkedIn.
